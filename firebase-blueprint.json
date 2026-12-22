@@ -1,0 +1,391 @@
+{
+  "entities": {
+    "Admin": {
+      "title": "Admin",
+      "description": "Authorized administrator allowed to access the central Laxmi AI Dealer Dashboard.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "admin", "reviewer"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "active", "createdAt", "updatedAt"]
+    },
+    "Lead": {
+      "title": "Lead",
+      "description": "Prospective mobile shop lead for the Laxmi Mobile Shop Android application.",
+      "type": "object",
+      "properties": {
+        "shopName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "ownerName": { "type": "string", "maxLength": 120 },
+        "contactNumber": { "type": "string", "minLength": 7, "maxLength": 25 },
+        "normalizedContact": { "type": "string", "minLength": 7, "maxLength": 20, "pattern": "^[0-9]+$" },
+        "city": { "type": "string", "maxLength": 100 },
+        "area": { "type": "string", "maxLength": 120 },
+        "shopCategory": { "type": "string", "maxLength": 80 },
+        "repairingAvailable": { "type": "boolean" },
+        "mobileSellingAvailable": { "type": "boolean" },
+        "leadSource": { "type": "string", "maxLength": 100 },
+        "publicInfoDate": { "type": "string", "maxLength": 32 },
+        "consentStatus": { "type": "string", "enum": ["unknown", "requested", "granted", "opted_out"] },
+        "leadScore": { "type": "integer" },
+        "followUpStatus": {
+          "type": "string",
+          "enum": ["new", "qualified", "interested", "demo_sent", "trial_active", "converted", "lost", "do_not_contact"]
+        },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "nextFollowUpDate": { "type": "string", "maxLength": 32 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "shopName", "ownerName", "contactNumber", "normalizedContact",
+        "city", "area", "shopCategory", "repairingAvailable",
+        "mobileSellingAvailable", "leadSource", "publicInfoDate",
+        "consentStatus", "leadScore", "followUpStatus", "notes",
+        "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "Shop": {
+      "title": "Shop",
+      "description": "Registered customer mobile shop onboarded or trialing Laxmi Mobile Shop.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "leadId": { "type": "string", "maxLength": 128 },
+        "shopName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "ownerName": { "type": "string", "maxLength": 120 },
+        "contactNumber": { "type": "string", "maxLength": 25 },
+        "normalizedContact": { "type": "string", "maxLength": 20, "pattern": "^[0-9]+$" },
+        "city": { "type": "string", "maxLength": 100 },
+        "area": { "type": "string", "maxLength": 120 },
+        "repairingAvailable": { "type": "boolean" },
+        "mobileSellingAvailable": { "type": "boolean" },
+        "installedApkVersion": { "type": "string", "maxLength": 40 },
+        "lifecycleStatus": {
+          "type": "string",
+          "enum": ["onboarding", "trial", "active_paid", "expired", "churned"]
+        },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "customerId", "shopName", "ownerName", "contactNumber", "normalizedContact",
+        "city", "area", "repairingAvailable", "mobileSellingAvailable",
+        "lifecycleStatus", "notes", "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "Campaign": {
+      "title": "Campaign",
+      "description": "AI-generated or admin-authored marketing content awaiting human approval before publishing or sending.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "contentType": {
+          "type": "string",
+          "enum": ["instagram_reel", "facebook_post", "whatsapp_message", "demo_script", "headline", "problem_solution"]
+        },
+        "language": { "type": "string", "enum": ["english", "hindi", "hinglish"] },
+        "targetAudience": { "type": "string", "maxLength": 200 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 8000 },
+        "approvalStatus": { "type": "string", "enum": ["draft", "pending_approval", "approved", "rejected", "archived"] },
+        "approvedBy": { "type": "string", "maxLength": 128 },
+        "approvedAt": { "type": "string", "format": "date-time" },
+        "generatedByAgent": { "type": "string", "maxLength": 80 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "contentType", "language", "targetAudience",
+        "body", "approvalStatus", "generatedByAgent", "createdBy",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "DemoApk": {
+      "title": "DemoApk",
+      "description": "Configurable external download URL and onboarding guide for the existing Laxmi Mobile Shop Android APK.",
+      "type": "object",
+      "properties": {
+        "version": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "downloadUrl": { "type": "string", "minLength": 8, "maxLength": 500, "pattern": "^https://.*" },
+        "releaseDate": { "type": "string", "maxLength": 32 },
+        "installationGuide": { "type": "string", "maxLength": 4000 },
+        "demoInstructions": { "type": "string", "maxLength": 4000 },
+        "isActive": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "version", "downloadUrl", "releaseDate", "installationGuide",
+        "demoInstructions", "isActive", "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "ApkDistribution": {
+      "title": "ApkDistribution",
+      "description": "Record of a Demo APK link shared with a specific lead or shop.",
+      "type": "object",
+      "properties": {
+        "apkId": { "type": "string", "maxLength": 128 },
+        "apkVersion": { "type": "string", "maxLength": 40 },
+        "recipientType": { "type": "string", "enum": ["lead", "shop"] },
+        "recipientId": { "type": "string", "maxLength": 128 },
+        "recipientName": { "type": "string", "maxLength": 160 },
+        "channel": { "type": "string", "enum": ["whatsapp_manual", "email_manual", "sms_manual", "direct_link", "in_person"] },
+        "sharedAt": { "type": "string", "maxLength": 32 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "apkId", "apkVersion", "recipientType", "recipientId", "recipientName",
+        "channel", "sharedAt", "notes", "createdBy", "createdAt"
+      ]
+    },
+    "Trial": {
+      "title": "Trial",
+      "description": "Dealer-side monitoring record mirroring the existing Android APK 10-day free trial.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "shopName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "shopId": { "type": "string", "maxLength": 128 },
+        "startDate": { "type": "string", "maxLength": 32 },
+        "endDate": { "type": "string", "maxLength": 32 },
+        "trialStatus": { "type": "string", "enum": ["active", "expiring_soon", "expired", "converted"] },
+        "onboardingStatus": { "type": "string", "enum": ["pending", "apk_installed", "guided_demo", "using_daily", "stalled"] },
+        "trialActivity": { "type": "string", "maxLength": 2000 },
+        "reminderStatus": { "type": "string", "enum": ["none", "day_3_draft", "day_7_draft", "expiry_draft", "manual_sent"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "customerId", "shopName", "startDate", "endDate",
+        "trialStatus", "onboardingStatus", "trialActivity", "reminderStatus",
+        "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "Tracking record for a customer's Laxmi Mobile Shop subscription (activation happens inside the APK).",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "shopName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "selectedPlan": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "planDurationDays": { "type": "integer" },
+        "amount": { "type": "number" },
+        "subscriptionStart": { "type": "string", "maxLength": 32 },
+        "subscriptionExpiry": { "type": "string", "maxLength": 32 },
+        "renewalStatus": { "type": "string", "enum": ["active", "renewal_pending", "expired", "cancelled", "awaiting_verification"] },
+        "latestPaymentId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "customerId", "shopName", "selectedPlan", "planDurationDays", "amount",
+        "subscriptionStart", "subscriptionExpiry", "renewalStatus",
+        "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "UPI payment verification ledger. Screenshots never auto-activate; admin must verify UTR manually.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "shopName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "subscriptionId": { "type": "string", "maxLength": 128 },
+        "selectedPlan": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "planDurationDays": { "type": "integer" },
+        "amount": { "type": "number" },
+        "upiReference": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "paymentDate": { "type": "string", "maxLength": 32 },
+        "screenshotUrl": { "type": "string", "maxLength": 500 },
+        "verificationStatus": { "type": "string", "enum": ["pending", "verified", "rejected", "refunded"] },
+        "verificationNotes": { "type": "string", "maxLength": 1000 },
+        "verifiedBy": { "type": "string", "maxLength": 128 },
+        "verifiedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "customerId", "shopName", "selectedPlan", "planDurationDays",
+        "amount", "upiReference", "paymentDate", "verificationStatus",
+        "verificationNotes", "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Customer sales conversation history and approval-gated AI reply drafts.",
+      "type": "object",
+      "properties": {
+        "leadId": { "type": "string", "maxLength": 128 },
+        "shopName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "channel": { "type": "string", "enum": ["whatsapp", "phone_note", "in_person", "facebook", "instagram", "email"] },
+        "direction": { "type": "string", "enum": ["inbound", "outbound_draft", "outbound_manual_sent"] },
+        "messageText": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "objectionTag": { "type": "string", "maxLength": 80 },
+        "approvalStatus": { "type": "string", "enum": ["not_required", "pending_approval", "approved", "rejected"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "shopName", "channel", "direction", "messageText",
+        "approvalStatus", "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Follow-up reminder or AI Manager coordinated task assigned to a specialist role or admin.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "assignedAgent": { "type": "string", "maxLength": 80 },
+        "relatedEntityType": { "type": "string", "enum": ["lead", "shop", "trial", "subscription", "payment", "campaign", "ticket", "general"] },
+        "relatedEntityId": { "type": "string", "maxLength": 128 },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+        "status": { "type": "string", "enum": ["pending", "awaiting_approval", "in_progress", "completed", "cancelled"] },
+        "notes": { "type": "string", "maxLength": 1500 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "assignedAgent", "relatedEntityType", "dueDate",
+        "priority", "status", "notes", "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Customer support ticket for Laxmi Mobile Shop users.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "maxLength": 64 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "issueCategory": {
+          "type": "string",
+          "enum": ["installation", "trial_access", "billing_upi", "subscription_activation", "app_usage", "bug_report", "other"]
+        },
+        "description": { "type": "string", "minLength": 1, "maxLength": 3000 },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+        "status": { "type": "string", "enum": ["open", "in_progress", "resolved", "closed"] },
+        "resolutionNotes": { "type": "string", "maxLength": 3000 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "customerName", "issueCategory", "description", "priority",
+        "status", "resolutionNotes", "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable audit log of AI agent runs, approvals, CRM changes, and payment verifications.",
+      "type": "object",
+      "properties": {
+        "actorType": { "type": "string", "enum": ["admin", "ai_manager", "specialist_agent"] },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "entityType": { "type": "string", "maxLength": 64 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["completed", "awaiting_approval", "failed", "info"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "actorType", "actorName", "action", "entityType",
+        "summary", "status", "createdBy", "createdAt"
+      ]
+    },
+    "AgentRun": {
+      "title": "AgentRun",
+      "description": "Execution trace of the central AI Manager or any of the 7 specialist AI agents.",
+      "type": "object",
+      "properties": {
+        "agentRole": {
+          "type": "string",
+          "enum": [
+            "ai_manager",
+            "market_research",
+            "lead_scoring",
+            "marketing_content",
+            "sales_assistant",
+            "demo_onboarding",
+            "trial_renewal",
+            "customer_support"
+          ]
+        },
+        "inputSummary": { "type": "string", "minLength": 1, "maxLength": 3000 },
+        "outputText": { "type": "string", "maxLength": 12000 },
+        "executionStatus": { "type": "string", "enum": ["completed", "failed", "awaiting_approval"] },
+        "errorMessage": { "type": "string", "maxLength": 1000 },
+        "humanApprovalRequired": { "type": "boolean" },
+        "approvalStatus": { "type": "string", "enum": ["not_required", "pending", "approved", "rejected"] },
+        "relatedEntityId": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "agentRole", "inputSummary", "outputText", "executionStatus",
+        "humanApprovalRequired", "approvalStatus", "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "ProductSettings": {
+      "title": "ProductSettings",
+      "description": "Verified Laxmi Mobile Shop product fact sheet referenced by AI agents.",
+      "type": "object",
+      "properties": {
+        "productName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "platform": { "type": "string", "maxLength": 60 },
+        "trialDurationDays": { "type": "integer" },
+        "verifiedFeatures": { "type": "string", "maxLength": 4000 },
+        "verifiedPricing": { "type": "string", "maxLength": 2000 },
+        "supportContact": { "type": "string", "maxLength": 200 },
+        "upiInstructions": { "type": "string", "maxLength": 1000 },
+        "boundariesNote": { "type": "string", "maxLength": 1000 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "productName", "platform", "trialDurationDays", "verifiedFeatures",
+        "verifiedPricing", "supportContact", "upiInstructions", "boundariesNote",
+        "updatedBy", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": { "schema": "Admin", "description": "Authorized dealer dashboard admins." },
+    "/leads/{leadId}": { "schema": "Lead", "description": "Mobile shop sales leads with normalized contact deduplication." },
+    "/shops/{shopId}": { "schema": "Shop", "description": "Converted or onboarded mobile shop customers." },
+    "/campaigns/{campaignId}": { "schema": "Campaign", "description": "Marketing content drafts requiring admin approval." },
+    "/demo_apks/{apkId}": { "schema": "DemoApk", "description": "Demo APK release metadata and HTTPS URLs." },
+    "/apk_distributions/{distId}": { "schema": "ApkDistribution", "description": "Distribution log of APK links shared." },
+    "/trials/{trialId}": { "schema": "Trial", "description": "10-day free trial monitoring records mirroring the APK." },
+    "/subscriptions/{subscriptionId}": { "schema": "Subscription", "description": "Customer subscription status records." },
+    "/payments/{paymentId}": { "schema": "Payment", "description": "Manual UPI payment verification ledger." },
+    "/conversations/{conversationId}": { "schema": "Conversation", "description": "Customer conversation history and draft replies." },
+    "/tasks/{taskId}": { "schema": "Task", "description": "Follow-up reminders and AI Manager tasks." },
+    "/support_tickets/{ticketId}": { "schema": "SupportTicket", "description": "Customer support ticket queue." },
+    "/activity_logs/{logId}": { "schema": "ActivityLog", "description": "Immutable audit trail of system and agent actions." },
+    "/agent_runs/{runId}": { "schema": "AgentRun", "description": "AI Manager and 7 specialist agent run history." },
+    "/product_settings/{settingId}": { "schema": "ProductSettings", "description": "Verified Laxmi Mobile Shop product fact sheet." }
+  }
+}

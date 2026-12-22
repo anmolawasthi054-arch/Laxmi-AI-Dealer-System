@@ -1,0 +1,734 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Primitive helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() && request.auth.token.email == 'anmolawasthi054@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true
+      );
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptTs(data, key) {
+      return !(key in data) || data[key] is timestamp;
+    }
+
+    // Validation Blueprints
+    function isValidAdmin(d) {
+      return d.keys().hasAll(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(d.uid)
+        && isStr(d.email, 5, 200)
+        && isStr(d.displayName, 1, 120)
+        && d.role in ['super_admin', 'admin', 'reviewer']
+        && d.active is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidLead(d) {
+      return d.keys().hasAll([
+          'shopName', 'ownerName', 'contactNumber', 'normalizedContact',
+          'city', 'area', 'shopCategory', 'repairingAvailable',
+          'mobileSellingAvailable', 'leadSource', 'publicInfoDate',
+          'consentStatus', 'leadScore', 'followUpStatus', 'notes',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'shopName', 'ownerName', 'contactNumber', 'normalizedContact',
+          'city', 'area', 'shopCategory', 'repairingAvailable',
+          'mobileSellingAvailable', 'leadSource', 'publicInfoDate',
+          'consentStatus', 'leadScore', 'followUpStatus', 'notes',
+          'nextFollowUpDate', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isStr(d.shopName, 1, 160)
+        && isStr(d.ownerName, 0, 120)
+        && isStr(d.contactNumber, 7, 25)
+        && isStr(d.normalizedContact, 7, 20) && d.normalizedContact.matches('^[0-9]+$')
+        && isStr(d.city, 0, 100)
+        && isStr(d.area, 0, 120)
+        && isStr(d.shopCategory, 0, 80)
+        && d.repairingAvailable is bool
+        && d.mobileSellingAvailable is bool
+        && isStr(d.leadSource, 0, 100)
+        && isStr(d.publicInfoDate, 0, 32)
+        && d.consentStatus in ['unknown', 'requested', 'granted', 'opted_out']
+        && d.leadScore is int && d.leadScore >= 0 && d.leadScore <= 100
+        && d.followUpStatus in ['new', 'qualified', 'interested', 'demo_sent', 'trial_active', 'converted', 'lost', 'do_not_contact']
+        && isStr(d.notes, 0, 2000)
+        && isOptStr(d, 'nextFollowUpDate', 32)
+        && isValidId(d.createdBy)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidShop(d) {
+      return d.keys().hasAll([
+          'customerId', 'shopName', 'ownerName', 'contactNumber', 'normalizedContact',
+          'city', 'area', 'repairingAvailable', 'mobileSellingAvailable',
+          'lifecycleStatus', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'customerId', 'leadId', 'shopName', 'ownerName', 'contactNumber', 'normalizedContact',
+          'city', 'area', 'repairingAvailable', 'mobileSellingAvailable',
+          'installedApkVersion', 'lifecycleStatus', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(d.customerId)
+        && isOptStr(d, 'leadId', 128)
+        && isStr(d.shopName, 1, 160)
+        && isStr(d.ownerName, 0, 120)
+        && isStr(d.contactNumber, 0, 25)
+        && isStr(d.normalizedContact, 0, 20)
+        && isStr(d.city, 0, 100)
+        && isStr(d.area, 0, 120)
+        && d.repairingAvailable is bool
+        && d.mobileSellingAvailable is bool
+        && isOptStr(d, 'installedApkVersion', 40)
+        && d.lifecycleStatus in ['onboarding', 'trial', 'active_paid', 'expired', 'churned']
+        && isStr(d.notes, 0, 2000)
+        && isValidId(d.createdBy)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidCampaign(d) {
+      return d.keys().hasAll([
+          'title', 'contentType', 'language', 'targetAudience',
+          'body', 'approvalStatus', 'generatedByAgent', 'createdBy',
+          'createdAt', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'title', 'contentType', 'language', 'targetAudience',
+          'body', 'approvalStatus', 'approvedBy', 'approvedAt',
+          'generatedByAgent', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isStr(d.title, 1, 180)
+        && d.contentType in ['instagram_reel', 'facebook_post', 'whatsapp_message', 'demo_script', 'headline', 'problem_solution']
+        && d.language in ['english', 'hindi', 'hinglish']
+        && isStr(d.targetAudience, 0, 200)
+        && isStr(d.body, 1, 8000)
+        && d.approvalStatus in ['draft', 'pending_approval', 'approved', 'rejected', 'archived']
+        && isOptStr(d, 'approvedBy', 128)
+        && isOptTs(d, 'approvedAt')
+        && isStr(d.generatedByAgent, 1, 80)
+        && isValidId(d.createdBy)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidDemoApk(d) {
+      return d.keys().hasAll([
+          'version', 'downloadUrl', 'releaseDate', 'installationGuide',
+          'demoInstructions', 'isActive', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'version', 'downloadUrl', 'releaseDate', 'installationGuide',
+          'demoInstructions', 'isActive', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isStr(d.version, 1, 40)
+        && isStr(d.downloadUrl, 8, 500) && d.downloadUrl.matches('^https://.*')
+        && isStr(d.releaseDate, 0, 32)
+        && isStr(d.installationGuide, 0, 4000)
+        && isStr(d.demoInstructions, 0, 4000)
+        && d.isActive is bool
+        && isValidId(d.createdBy)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidApkDistribution(d) {
+      return d.keys().hasAll([
+          'apkId', 'apkVersion', 'recipientType', 'recipientId', 'recipientName',
+          'channel', 'sharedAt', 'notes', 'createdBy', 'createdAt'
+        ])
+        && d.keys().hasOnly([
+          'apkId', 'apkVersion', 'recipientType', 'recipientId', 'recipientName',
+          'channel', 'sharedAt', 'notes', 'createdBy', 'createdAt'
+        ])
+        && isValidId(d.apkId)
+        && isStr(d.apkVersion, 1, 40)
+        && d.recipientType in ['lead', 'shop']
+        && isStr(d.recipientId, 0, 128)
+        && isStr(d.recipientName, 1, 160)
+        && d.channel in ['whatsapp_manual', 'email_manual', 'sms_manual', 'direct_link', 'in_person']
+        && isStr(d.sharedAt, 0, 32)
+        && isStr(d.notes, 0, 1000)
+        && isValidId(d.createdBy)
+        && d.createdAt is timestamp;
+    }
+
+    function isValidTrial(d) {
+      return d.keys().hasAll([
+          'customerId', 'shopName', 'startDate', 'endDate',
+          'trialStatus', 'onboardingStatus', 'trialActivity', 'reminderStatus',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'customerId', 'shopName', 'shopId', 'startDate', 'endDate',
+          'trialStatus', 'onboardingStatus', 'trialActivity', 'reminderStatus',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isStr(d.customerId, 1, 64)
+        && isStr(d.shopName, 1, 160)
+        && isOptStr(d, 'shopId', 128)
+        && isStr(d.startDate, 1, 32)
+        && isStr(d.endDate, 1, 32)
+        && d.trialStatus in ['active', 'expiring_soon', 'expired', 'converted']
+        && d.onboardingStatus in ['pending', 'apk_installed', 'guided_demo', 'using_daily', 'stalled']
+        && isStr(d.trialActivity, 0, 2000)
+        && d.reminderStatus in ['none', 'day_3_draft', 'day_7_draft', 'expiry_draft', 'manual_sent']
+        && isValidId(d.createdBy)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidSubscription(d) {
+      return d.keys().hasAll([
+          'customerId', 'shopName', 'selectedPlan', 'planDurationDays', 'amount',
+          'subscriptionStart', 'subscriptionExpiry', 'renewalStatus',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'customerId', 'shopName', 'selectedPlan', 'planDurationDays', 'amount',
+          'subscriptionStart', 'subscriptionExpiry', 'renewalStatus',
+          'latestPaymentId', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isStr(d.customerId, 1, 64)
+        && isStr(d.shopName, 1, 160)
+        && isStr(d.selectedPlan, 1, 100)
+        && d.planDurationDays is int && d.planDurationDays >= 1 && d.planDurationDays <= 3650
+        && d.amount is number && d.amount >= 0 && d.amount <= 1000000
+        && isStr(d.subscriptionStart, 0, 32)
+        && isStr(d.subscriptionExpiry, 0, 32)
+        && d.renewalStatus in ['active', 'renewal_pending', 'expired', 'cancelled', 'awaiting_verification']
+        && isOptStr(d, 'latestPaymentId', 128)
+        && isOptStr(d, 'notes', 1000)
+        && isValidId(d.createdBy)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidPayment(d) {
+      return d.keys().hasAll([
+          'customerId', 'shopName', 'selectedPlan', 'planDurationDays',
+          'amount', 'upiReference', 'paymentDate', 'verificationStatus',
+          'verificationNotes', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'customerId', 'shopName', 'subscriptionId', 'selectedPlan', 'planDurationDays',
+          'amount', 'upiReference', 'paymentDate', 'screenshotUrl', 'verificationStatus',
+          'verificationNotes', 'verifiedBy', 'verifiedAt', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isStr(d.customerId, 1, 64)
+        && isStr(d.shopName, 1, 160)
+        && isOptStr(d, 'subscriptionId', 128)
+        && isStr(d.selectedPlan, 1, 100)
+        && d.planDurationDays is int && d.planDurationDays >= 1 && d.planDurationDays <= 3650
+        && d.amount is number && d.amount >= 0 && d.amount <= 1000000
+        && isStr(d.upiReference, 1, 120)
+        && isStr(d.paymentDate, 1, 32)
+        && (!('screenshotUrl' in d) || (d.screenshotUrl is string && d.screenshotUrl.size() <= 500 && (d.screenshotUrl == '' || d.screenshotUrl.matches('^https://.*'))))
+        && d.verificationStatus in ['pending', 'verified', 'rejected', 'refunded']
+        && isStr(d.verificationNotes, 0, 1000)
+        && isOptStr(d, 'verifiedBy', 128)
+        && isOptTs(d, 'verifiedAt')
+        && isValidId(d.createdBy)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidConversation(d) {
+      return d.keys().hasAll([
+          'shopName', 'channel', 'direction', 'messageText',
+          'approvalStatus', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'leadId', 'shopName', 'channel', 'direction', 'messageText',
+          'objectionTag', 'approvalStatus', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isOptStr(d, 'leadId', 128)
+        && isStr(d.shopName, 1, 160)
+        && d.channel in ['whatsapp', 'phone_note', 'in_person', 'facebook', 'instagram', 'email']
+        && d.direction in ['inbound', 'outbound_draft', 'outbound_manual_sent']
+        && isStr(d.messageText, 1, 4000)
+        && isOptStr(d, 'objectionTag', 80)
+        && d.approvalStatus in ['not_required', 'pending_approval', 'approved', 'rejected']
+        && isValidId(d.createdBy)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidTask(d) {
+      return d.keys().hasAll([
+          'title', 'assignedAgent', 'relatedEntityType', 'dueDate',
+          'priority', 'status', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'title', 'assignedAgent', 'relatedEntityType', 'relatedEntityId',
+          'dueDate', 'priority', 'status', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isStr(d.title, 1, 180)
+        && isStr(d.assignedAgent, 1, 80)
+        && d.relatedEntityType in ['lead', 'shop', 'trial', 'subscription', 'payment', 'campaign', 'ticket', 'general']
+        && isOptStr(d, 'relatedEntityId', 128)
+        && isStr(d.dueDate, 0, 32)
+        && d.priority in ['low', 'medium', 'high', 'urgent']
+        && d.status in ['pending', 'awaiting_approval', 'in_progress', 'completed', 'cancelled']
+        && isStr(d.notes, 0, 1500)
+        && isValidId(d.createdBy)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidSupportTicket(d) {
+      return d.keys().hasAll([
+          'customerName', 'issueCategory', 'description', 'priority',
+          'status', 'resolutionNotes', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'customerId', 'customerName', 'issueCategory', 'description', 'priority',
+          'status', 'resolutionNotes', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isOptStr(d, 'customerId', 64)
+        && isStr(d.customerName, 1, 160)
+        && d.issueCategory in ['installation', 'trial_access', 'billing_upi', 'subscription_activation', 'app_usage', 'bug_report', 'other']
+        && isStr(d.description, 1, 3000)
+        && d.priority in ['low', 'medium', 'high', 'urgent']
+        && d.status in ['open', 'in_progress', 'resolved', 'closed']
+        && isStr(d.resolutionNotes, 0, 3000)
+        && isValidId(d.createdBy)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(d) {
+      return d.keys().hasAll([
+          'actorType', 'actorName', 'action', 'entityType',
+          'summary', 'status', 'createdBy', 'createdAt'
+        ])
+        && d.keys().hasOnly([
+          'actorType', 'actorName', 'action', 'entityType',
+          'entityId', 'summary', 'status', 'createdBy', 'createdAt'
+        ])
+        && d.actorType in ['admin', 'ai_manager', 'specialist_agent']
+        && isStr(d.actorName, 1, 120)
+        && isStr(d.action, 1, 160)
+        && isStr(d.entityType, 1, 64)
+        && isOptStr(d, 'entityId', 128)
+        && isStr(d.summary, 1, 1000)
+        && d.status in ['completed', 'awaiting_approval', 'failed', 'info']
+        && isValidId(d.createdBy)
+        && d.createdAt is timestamp;
+    }
+
+    function isValidAgentRun(d) {
+      return d.keys().hasAll([
+          'agentRole', 'inputSummary', 'outputText', 'executionStatus',
+          'humanApprovalRequired', 'approvalStatus', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'agentRole', 'inputSummary', 'outputText', 'executionStatus',
+          'errorMessage', 'humanApprovalRequired', 'approvalStatus',
+          'relatedEntityId', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && d.agentRole in [
+          'ai_manager', 'market_research', 'lead_scoring', 'marketing_content',
+          'sales_assistant', 'demo_onboarding', 'trial_renewal', 'customer_support'
+        ]
+        && isStr(d.inputSummary, 1, 3000)
+        && isStr(d.outputText, 0, 12000)
+        && d.executionStatus in ['completed', 'failed', 'awaiting_approval']
+        && isOptStr(d, 'errorMessage', 1000)
+        && d.humanApprovalRequired is bool
+        && d.approvalStatus in ['not_required', 'pending', 'approved', 'rejected']
+        && isOptStr(d, 'relatedEntityId', 128)
+        && isValidId(d.createdBy)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidProductSettings(d) {
+      return d.keys().hasAll([
+          'productName', 'platform', 'trialDurationDays', 'verifiedFeatures',
+          'verifiedPricing', 'supportContact', 'upiInstructions', 'boundariesNote',
+          'updatedBy', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'productName', 'platform', 'trialDurationDays', 'verifiedFeatures',
+          'verifiedPricing', 'supportContact', 'upiInstructions', 'boundariesNote',
+          'updatedBy', 'updatedAt'
+        ])
+        && isStr(d.productName, 1, 100)
+        && isStr(d.platform, 1, 60)
+        && d.trialDurationDays is int && d.trialDurationDays >= 1 && d.trialDurationDays <= 90
+        && isStr(d.verifiedFeatures, 0, 4000)
+        && isStr(d.verifiedPricing, 0, 2000)
+        && isStr(d.supportContact, 0, 200)
+        && isStr(d.upiInstructions, 0, 1000)
+        && isStr(d.boundariesNote, 0, 1000)
+        && isValidId(d.updatedBy)
+        && d.updatedAt is timestamp;
+    }
+
+    // Collection Rules
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && ((isSignedIn() && request.auth.uid == adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId)
+        && isValidAdmin(incoming())
+        && incoming().uid == adminId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrappedAdmin() && request.auth.uid == adminId && incoming().email == request.auth.token.email)
+          || isAdmin()
+        );
+      allow update: if isValidId(adminId)
+        && isValidAdmin(incoming())
+        && isAdmin()
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'active', 'updatedAt']);
+      allow delete: if isValidId(adminId) && isBootstrappedAdmin() && adminId != request.auth.uid;
+    }
+
+    match /leads/{leadId} {
+      allow get: if isValidId(leadId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(leadId)
+        && isValidLead(incoming())
+        && isAdmin()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(leadId)
+        && isValidLead(incoming())
+        && isAdmin()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'shopName', 'ownerName', 'contactNumber', 'normalizedContact',
+          'city', 'area', 'shopCategory', 'repairingAvailable',
+          'mobileSellingAvailable', 'leadSource', 'publicInfoDate',
+          'consentStatus', 'leadScore', 'followUpStatus', 'notes',
+          'nextFollowUpDate', 'updatedAt'
+        ]);
+      allow delete: if isValidId(leadId) && isAdmin();
+    }
+
+    match /shops/{shopId} {
+      allow get: if isValidId(shopId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(shopId)
+        && isValidShop(incoming())
+        && isAdmin()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(shopId)
+        && isValidShop(incoming())
+        && isAdmin()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'shopName', 'ownerName', 'contactNumber', 'normalizedContact',
+          'city', 'area', 'repairingAvailable', 'mobileSellingAvailable',
+          'installedApkVersion', 'lifecycleStatus', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(shopId) && isAdmin();
+    }
+
+    match /campaigns/{campaignId} {
+      allow get: if isValidId(campaignId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(campaignId)
+        && isValidCampaign(incoming())
+        && isAdmin()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().approvalStatus in ['draft', 'pending_approval'];
+      allow update: if isValidId(campaignId)
+        && isValidCampaign(incoming())
+        && isAdmin()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().diff(existing()).affectedKeys().hasOnly(['title', 'contentType', 'language', 'targetAudience', 'body', 'approvalStatus', 'updatedAt']))
+          || (incoming().approvalStatus in ['approved', 'rejected', 'archived']
+              && incoming().approvedBy == request.auth.uid
+              && incoming().approvedAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly(['approvalStatus', 'approvedBy', 'approvedAt', 'updatedAt']))
+        );
+      allow delete: if isValidId(campaignId) && isAdmin();
+    }
+
+    match /demo_apks/{apkId} {
+      allow get: if isValidId(apkId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(apkId)
+        && isValidDemoApk(incoming())
+        && isAdmin()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(apkId)
+        && isValidDemoApk(incoming())
+        && isAdmin()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'version', 'downloadUrl', 'releaseDate', 'installationGuide',
+          'demoInstructions', 'isActive', 'updatedAt'
+        ]);
+      allow delete: if isValidId(apkId) && isAdmin();
+    }
+
+    match /apk_distributions/{distId} {
+      allow get: if isValidId(distId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(distId)
+        && isValidApkDistribution(incoming())
+        && isAdmin()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(distId) && isAdmin();
+    }
+
+    match /trials/{trialId} {
+      allow get: if isValidId(trialId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(trialId)
+        && isValidTrial(incoming())
+        && isAdmin()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(trialId)
+        && isValidTrial(incoming())
+        && isAdmin()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'shopName', 'shopId', 'startDate', 'endDate', 'trialStatus',
+          'onboardingStatus', 'trialActivity', 'reminderStatus', 'updatedAt'
+        ]);
+      allow delete: if isValidId(trialId) && isAdmin();
+    }
+
+    match /subscriptions/{subscriptionId} {
+      allow get: if isValidId(subscriptionId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(subscriptionId)
+        && isValidSubscription(incoming())
+        && isAdmin()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(subscriptionId)
+        && isValidSubscription(incoming())
+        && isAdmin()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'selectedPlan', 'planDurationDays', 'amount', 'subscriptionStart',
+          'subscriptionExpiry', 'renewalStatus', 'latestPaymentId', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(subscriptionId) && isAdmin();
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(paymentId)
+        && isValidPayment(incoming())
+        && isAdmin()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().verificationStatus == 'pending';
+      allow update: if isValidId(paymentId)
+        && isValidPayment(incoming())
+        && isAdmin()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().verificationStatus == 'pending'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'selectedPlan', 'planDurationDays', 'amount', 'upiReference',
+              'paymentDate', 'screenshotUrl', 'verificationNotes', 'subscriptionId', 'updatedAt'
+            ]))
+          || (incoming().verificationStatus in ['verified', 'rejected', 'refunded']
+            && incoming().verifiedBy == request.auth.uid
+            && incoming().verifiedAt == request.time
+            && incoming().upiReference.size() >= 6
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'verificationStatus', 'verificationNotes', 'verifiedBy', 'verifiedAt', 'subscriptionId', 'updatedAt'
+            ]))
+        );
+      allow delete: if false;
+    }
+
+    match /conversations/{conversationId} {
+      allow get: if isValidId(conversationId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(conversationId)
+        && isValidConversation(incoming())
+        && isAdmin()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(conversationId)
+        && isValidConversation(incoming())
+        && isAdmin()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'channel', 'direction', 'messageText', 'objectionTag', 'approvalStatus', 'updatedAt'
+        ]);
+      allow delete: if isValidId(conversationId) && isAdmin();
+    }
+
+    match /tasks/{taskId} {
+      allow get: if isValidId(taskId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(taskId)
+        && isValidTask(incoming())
+        && isAdmin()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(taskId)
+        && isValidTask(incoming())
+        && isAdmin()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'assignedAgent', 'dueDate', 'priority', 'status', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(taskId) && isAdmin();
+    }
+
+    match /support_tickets/{ticketId} {
+      allow get: if isValidId(ticketId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(ticketId)
+        && isValidSupportTicket(incoming())
+        && isAdmin()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(ticketId)
+        && isValidSupportTicket(incoming())
+        && isAdmin()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'customerId', 'customerName', 'issueCategory', 'description',
+          'priority', 'status', 'resolutionNotes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(ticketId) && isAdmin();
+    }
+
+    match /activity_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId)
+        && isValidActivityLog(incoming())
+        && isAdmin()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /agent_runs/{runId} {
+      allow get: if isValidId(runId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(runId)
+        && isValidAgentRun(incoming())
+        && isAdmin()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(runId)
+        && isValidAgentRun(incoming())
+        && isAdmin()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'approvalStatus', 'executionStatus', 'updatedAt'
+        ]);
+      allow delete: if isValidId(runId) && isAdmin();
+    }
+
+    match /product_settings/{settingId} {
+      allow get: if isValidId(settingId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(settingId)
+        && isValidProductSettings(incoming())
+        && isAdmin()
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId)
+        && isValidProductSettings(incoming())
+        && isAdmin()
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'productName', 'platform', 'trialDurationDays', 'verifiedFeatures',
+          'verifiedPricing', 'supportContact', 'upiInstructions', 'boundariesNote',
+          'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}

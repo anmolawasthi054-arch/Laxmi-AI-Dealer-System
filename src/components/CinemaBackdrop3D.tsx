@@ -1,0 +1,214 @@
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { APP_FEATURE_SLIDES } from '../lib/showcaseData';
+
+const MOVIE_SCENES = [
+  ...APP_FEATURE_SLIDES.map((s, idx) => ({
+    id: `movie_${s.id}`,
+    src: s.image,
+    anim: idx % 2 === 0 ? 'animate-movie-3d-a' : 'animate-movie-3d-b',
+  })),
+  {
+    id: 'movie_nexus',
+    src: '/src/assets/images/laxmi_ai_nexus_dark_1797943064779.jpg',
+    anim: 'animate-movie-3d-a',
+  },
+];
+
+interface CinemaContextValue {
+  playing: boolean;
+  togglePlaying: () => void;
+  setPlaying: (v: boolean) => void;
+  sceneIdx: number;
+  heroVideoUrl: string;
+}
+
+const CinemaContext = createContext<CinemaContextValue>({
+  playing: true,
+  togglePlaying: () => {},
+  setPlaying: () => {},
+  sceneIdx: 0,
+  heroVideoUrl: '',
+});
+
+export function useCinema(): CinemaContextValue {
+  return useContext(CinemaContext);
+}
+
+export function CinemaProvider({ children }: { children: React.ReactNode }) {
+  const [playing, setPlaying] = useState(true);
+  const [sceneIdx, setSceneIdx] = useState(0);
+  const [heroVideoUrl, setHeroVideoUrl] = useState('');
+
+  useEffect(() => {
+    fetch('/api/public/store-config')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((cfg) => {
+        if (cfg && typeof cfg === 'object' && typeof cfg.heroVideoUrl === 'string') {
+          setHeroVideoUrl(cfg.heroVideoUrl.trim());
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!playing || heroVideoUrl) return;
+    const timer = window.setInterval(() => {
+      setSceneIdx((prev) => (prev + 1) % MOVIE_SCENES.length);
+    }, 7500);
+    return () => window.clearInterval(timer);
+  }, [playing, heroVideoUrl]);
+
+  const togglePlaying = () => setPlaying((p) => !p);
+
+  return (
+    <CinemaContext.Provider value={{ playing, togglePlaying, setPlaying, sceneIdx, heroVideoUrl }}>
+      <CinemaBackdrop3D />
+      <div className="relative z-10 min-h-screen">{children}</div>
+    </CinemaContext.Provider>
+  );
+}
+
+function CinemaBackdrop3D() {
+  const { playing, sceneIdx, heroVideoUrl } = useCinema();
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    if (!videoRef.current) return;
+    if (playing) {
+      videoRef.current.play().catch(() => {});
+    } else {
+      videoRef.current.pause();
+    }
+  }, [playing, heroVideoUrl]);
+
+  // Lightweight 3D Z-depth golden particle field (smooth on both Android phones & Desktop)
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let rafId = 0;
+    let width = (canvas.width = window.innerWidth);
+    let height = (canvas.height = window.innerHeight);
+
+    const isMobile = width < 768;
+    const count = isMobile ? 36 : 64;
+
+    interface Star3D {
+      x: number;
+      y: number;
+      z: number;
+      speed: number;
+      size: number;
+      hue: string;
+    }
+
+    const createStar = (randomZ = true): Star3D => ({
+      x: (Math.random() - 0.5) * width * 1.4,
+      y: (Math.random() - 0.5) * height * 1.4,
+      z: randomZ ? Math.random() * 900 + 80 : 980,
+      speed: 0.65 + Math.random() * 1.35,
+      size: 0.9 + Math.random() * 1.8,
+      hue: Math.random() > 0.28 ? '240, 185, 75' : '52, 211, 153',
+    });
+
+    const stars: Star3D[] = Array.from({ length: count }, () => createStar(true));
+
+    const handleResize = () => {
+      if (!canvas) return;
+      width = canvas.width = window.innerWidth;
+      height = canvas.height = window.innerHeight;
+    };
+    window.addEventListener('resize', handleResize);
+
+    const drawFrame = () => {
+      ctx.clearRect(0, 0, width, height);
+      const cx = width / 2;
+      const cy = height / 2;
+      const focal = 420;
+
+      for (const s of stars) {
+        if (playing) {
+          s.z -= s.speed;
+          if (s.z <= 24) {
+            s.x = (Math.random() - 0.5) * width * 1.4;
+            s.y = (Math.random() - 0.5) * height * 1.4;
+            s.z = 960;
+          }
+        }
+        const scale = focal / s.z;
+        const sx = cx + s.x * scale;
+        const sy = cy + s.y * scale;
+        if (sx < -20 || sx > width + 20 || sy < -20 || sy > height + 20) continue;
+
+        const alpha = Math.min(0.68, Math.max(0.06, (1 - s.z / 1000) * 0.72));
+        const radius = Math.min(4.2, s.size * scale * 1.25);
+
+        ctx.beginPath();
+        ctx.arc(sx, sy, radius, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${s.hue}, ${alpha.toFixed(3)})`;
+        ctx.fill();
+      }
+
+      if (playing) {
+        rafId = window.requestAnimationFrame(drawFrame);
+      }
+    };
+
+    drawFrame();
+
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [playing]);
+
+  return (
+    <div
+      aria-hidden="true"
+      className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[#040814] print:hidden"
+    >
+      {/* Persistent 3D Movie-Camera Crossfading Scenes OR Admin-Configured MP4 Video */}
+      {heroVideoUrl ? (
+        <video
+          ref={videoRef}
+          src={heroVideoUrl}
+          poster={MOVIE_SCENES[0].src}
+          autoPlay
+          muted
+          loop
+          playsInline
+          className="absolute inset-0 w-full h-full object-cover object-center opacity-35"
+        />
+      ) : (
+        MOVIE_SCENES.map((scene, idx) => {
+          const isActive = idx === sceneIdx;
+          return (
+            <img
+              key={scene.id}
+              src={scene.src}
+              alt=""
+              referrerPolicy="no-referrer"
+          className={`absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-1000 select-none ${
+            isActive ? 'opacity-48 sm:opacity-54' : 'opacity-0'
+          } ${isActive && playing ? scene.anim : ''}`}
+        />
+      );
+    })
+  )}
+
+  {/* 3D Depth Golden & Emerald Bokeh Particle Field */}
+  <canvas ref={canvasRef} className="absolute inset-0 w-full h-full opacity-90" />
+
+  {/* Subtle Diagonal Golden Cinema Light Flare */}
+  {playing && (
+    <div className="absolute -inset-y-1/4 -left-1/3 w-1/2 bg-gradient-to-r from-transparent via-amber-400/18 to-transparent animate-light-sweep" />
+  )}
+
+  {/* Balanced Dark-Navy Theater Scrim — keeps 3D movie motion visible while preserving readability */}
+  <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(14,28,54,0.28)_0%,rgba(4,9,20,0.68)_65%,rgba(3,7,18,0.82)_100%)]" />
+</div>
+  );
+}

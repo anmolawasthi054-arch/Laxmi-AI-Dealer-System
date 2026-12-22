@@ -1,0 +1,6 @@
+{
+  "name": "Laxmi AI Dealer System",
+  "description": "AI-coordinated dealer management platform to market, sell, distribute, and support the Laxmi Mobile Shop Android application.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

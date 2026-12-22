@@ -1,0 +1,203 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-obsidian: #060d1c;
+  --color-navy-950: #091326;
+  --color-navy-900: #0e1c36;
+  --color-navy-800: #15284b;
+  --color-navy-700: #1e3763;
+  --color-navy-600: #294a82;
+  --color-navy-50: #13223e;
+
+  --color-gold-600: #b87d14;
+  --color-gold-500: #d99a26;
+  --color-gold-400: #f0b94b;
+  --color-gold-300: #f7d07a;
+}
+
+:root {
+  color-scheme: dark;
+  font-family: var(--font-sans);
+  background-color: #060d1c;
+  color: #f1f5f9;
+}
+
+html,
+body {
+  margin: 0;
+  overflow-x: clip;
+  background-color: #060d1c;
+  color: #f1f5f9;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3, h4, .font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Dark theme scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #060d1c;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1e3763;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #294a82;
+}
+
+@media print {
+  :root, body {
+    color-scheme: light !important;
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+  }
+}
+
+@keyframes laxmiKenBurnsA {
+  0% {
+    transform: perspective(1200px) scale(1.02) rotateX(1.2deg) rotateY(-1.8deg) translate3d(0%, 0%, 0);
+  }
+  100% {
+    transform: perspective(1200px) scale(1.13) rotateX(-1.1deg) rotateY(1.8deg) translate3d(-1.8%, -1%, 18px);
+  }
+}
+
+@keyframes laxmiKenBurnsB {
+  0% {
+    transform: perspective(1200px) scale(1.11) rotateX(-1.4deg) rotateY(1.6deg) translate3d(-1.6%, 0.6%, 12px);
+  }
+  100% {
+    transform: perspective(1200px) scale(1.01) rotateX(1.1deg) rotateY(-1.5deg) translate3d(1%, -0.6%, 0);
+  }
+}
+
+@keyframes movieCamera3DA {
+  0% {
+    transform: perspective(1400px) scale(1.05) rotateX(2.2deg) rotateY(-2.4deg) translate3d(0%, 0%, 0);
+  }
+  50% {
+    transform: perspective(1400px) scale(1.12) rotateX(-0.8deg) rotateY(1.2deg) translate3d(-1.2%, -0.8%, 22px);
+  }
+  100% {
+    transform: perspective(1400px) scale(1.08) rotateX(1.4deg) rotateY(2.2deg) translate3d(1.1%, 0.6%, 8px);
+  }
+}
+
+@keyframes movieCamera3DB {
+  0% {
+    transform: perspective(1400px) scale(1.12) rotateX(-2deg) rotateY(2.2deg) translate3d(-1.2%, 0.6%, 14px);
+  }
+  50% {
+    transform: perspective(1400px) scale(1.04) rotateX(1.2deg) rotateY(-1.1deg) translate3d(0.8%, -0.7%, 0);
+  }
+  100% {
+    transform: perspective(1400px) scale(1.14) rotateX(-1.2deg) rotateY(-2deg) translate3d(-0.6%, 0.8%, 24px);
+  }
+}
+
+@keyframes card3DEnter {
+  0% {
+    opacity: 0;
+    transform: perspective(1100px) rotateX(6deg) rotateY(-4deg) translate3d(0, 14px, -24px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1100px) rotateX(0deg) rotateY(0deg) translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes lightSweep3D {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.45;
+  }
+  55% {
+    opacity: 0.25;
+  }
+  100% {
+    transform: translate3d(220%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes laxmiProgress {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.animate-ken-burns-a {
+  will-change: transform;
+  animation: laxmiKenBurnsA 7.5s ease-in-out forwards;
+}
+
+.animate-ken-burns-b {
+  will-change: transform;
+  animation: laxmiKenBurnsB 7.5s ease-in-out forwards;
+}
+
+.animate-movie-3d-a {
+  will-change: transform;
+  animation: movieCamera3DA 14s ease-in-out infinite alternate;
+}
+
+.animate-movie-3d-b {
+  will-change: transform;
+  animation: movieCamera3DB 16s ease-in-out infinite alternate;
+}
+
+.animate-card-3d-enter {
+  transform-style: preserve-3d;
+  will-change: transform, opacity;
+  animation: card3DEnter 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-light-sweep {
+  will-change: transform, opacity;
+  animation: lightSweep3D 7.5s ease-in-out infinite;
+}
+
+.animate-scene-progress {
+  transform-origin: left center;
+  animation: laxmiProgress 6.5s linear forwards;
+}
+
+.perspective-stage {
+  perspective: 1200px;
+  transform-style: preserve-3d;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-movie-3d-a,
+  .animate-movie-3d-b,
+  .animate-ken-burns-a,
+  .animate-ken-burns-b,
+  .animate-light-sweep {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

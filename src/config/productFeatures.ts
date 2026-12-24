@@ -392,26 +392,79 @@ Pasand aaye to confirmation ke liye bas reply mein bhejein:
 
 *Developer Contact:* Anmol Awasthi (+917310208896)`;
 
+export type SalesTemplateId = 'demo_pitch' | 'delivery_notice' | 'code_instructions';
+
+const CUSTOM_SALES_TEMPLATES_KEY = 'laxmi_custom_whatsapp_templates_v1';
+
+function readCustomTemplateMap(): Partial<Record<SalesTemplateId, string>> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_SALES_TEMPLATES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object') return {};
+    return parsed as Partial<Record<SalesTemplateId, string>>;
+  } catch {
+    return {};
+  }
+}
+
+export function getCustomSalesTemplate(id: SalesTemplateId): string | null {
+  const val = readCustomTemplateMap()[id];
+  return typeof val === 'string' && val.trim().length > 0 ? val : null;
+}
+
+export function saveCustomSalesTemplate(id: SalesTemplateId, text: string): void {
+  const trimmed = text.trim();
+  if (!trimmed) {
+    resetCustomSalesTemplate(id);
+    return;
+  }
+  assertNoForbiddenDeviceId(trimmed);
+  if (typeof window === 'undefined') return;
+  const map = readCustomTemplateMap();
+  map[id] = trimmed.slice(0, 4000);
+  window.localStorage.setItem(CUSTOM_SALES_TEMPLATES_KEY, JSON.stringify(map));
+}
+
+export function resetCustomSalesTemplate(id: SalesTemplateId): void {
+  if (typeof window === 'undefined') return;
+  const map = readCustomTemplateMap();
+  delete map[id];
+  window.localStorage.setItem(CUSTOM_SALES_TEMPLATES_KEY, JSON.stringify(map));
+}
+
 export function buildExactWhatsAppPitch(opts?: {
   ownerName?: string;
   shopName?: string;
   area?: string;
   city?: string;
   demoApkUrl?: string;
+  templateOverride?: string;
 }): string {
   const cleanOwner = opts?.ownerName?.trim() || '';
   const isGenericOwner =
     !cleanOwner || /^(sir|sir\/ji|ji|owner|sir ji)$/i.test(cleanOwner);
   const cleanShop = opts?.shopName?.trim() || 'Aapki Dukan';
-  const cleanArea = opts?.area?.trim() || opts?.city?.trim() || 'Lucknow';
+  const cleanCity = opts?.city?.trim() || 'Lucknow';
+  const cleanArea = opts?.area?.trim() || cleanCity;
   const cleanApk =
     opts?.demoApkUrl && /^https:\/\//i.test(opts.demoApkUrl.trim())
       ? opts.demoApkUrl.trim()
       : DEFAULT_DIRECT_APK_URL;
 
-  let text = EXACT_WHATSAPP_PITCH
-    .replace('{shop_name}', cleanShop)
-    .replace('{area}', cleanArea);
+  const baseTemplate =
+    opts?.templateOverride?.trim() ||
+    getCustomSalesTemplate('demo_pitch') ||
+    EXACT_WHATSAPP_PITCH;
+
+  let text = baseTemplate
+    .replace(/\{shop_name\}/g, cleanShop)
+    .replace(/\{shopName\}/g, cleanShop)
+    .replace(/\{area\}/g, cleanArea)
+    .replace(/\{city\}/g, cleanCity)
+    .replace(/\{owner_name\}/g, isGenericOwner ? 'Sir' : cleanOwner)
+    .replace(/\{demo_apk\}/g, cleanApk);
 
   if (!isGenericOwner) {
     text = text.replace('Namaste Sir! 🙏', `Namaste ${cleanOwner} Ji! 🙏`);
@@ -434,6 +487,18 @@ export function buildOfficialDeliveryNotice(opts?: {
   const deviceDisplay = safeDevice || '[CLIENT_DEVICE_ID]';
   const plan = opts?.planLabel?.trim() || 'Monthly ₹499 (30d) / 6-Monthly ₹2,499 (180d)';
   const upi = opts?.upiId?.trim() || OFFICIAL_UPI_ID;
+
+  const customOverride = getCustomSalesTemplate('delivery_notice');
+  if (customOverride) {
+    const customText = customOverride
+      .replace(/\{shopName\}/g, shop)
+      .replace(/\{shop_name\}/g, shop)
+      .replace(/\{deviceId\}/g, deviceDisplay)
+      .replace(/\{planPrice\}/g, plan)
+      .replace(/\{upiId\}/g, upi);
+    assertNoForbiddenDeviceId(customText);
+    return customText;
+  }
 
   const text = `📋 *Official Delivery & Support Notice — Laxmi Mobile Shop APK*
 (Sirf client confirmation ke baad bhejein)
@@ -623,8 +688,13 @@ Kisi bhi help ke liye isi WhatsApp chat par message karein.`,
 ];
 
 export function renderSalesTemplate(template: string, fields: SalesTemplateFields): string {
+  const shop = fields.shopName.trim() || 'Shop Owner';
   return template
-    .replace(/\{shopName\}/g, fields.shopName.trim() || 'Shop Owner')
+    .replace(/\{shopName\}/g, shop)
+    .replace(/\{shop_name\}/g, shop)
+    .replace(/\{area\}/g, 'Lucknow')
+    .replace(/\{city\}/g, 'Lucknow')
+    .replace(/\{owner_name\}/g, 'Sir')
     .replace(/\{deviceId\}/g, fields.deviceId.trim() || 'LMS-XXXX-XXXX')
     .replace(/\{planPrice\}/g, fields.planPrice.trim() || 'Monthly ₹499 / 6-Monthly ₹2,499')
     .replace(/\{unlockCode\}/g, fields.unlockCode.trim() || 'ULK-30D-XXXX-XXXX')

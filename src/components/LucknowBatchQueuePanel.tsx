@@ -12,6 +12,9 @@ import {
   Unlock,
   AlertTriangle,
   Filter,
+  Edit3,
+  Save,
+  RotateCcw,
 } from 'lucide-react';
 import type { DealerDataset, LeadRecord } from '../types';
 import {
@@ -26,13 +29,17 @@ import {
   DAILY_OUTBOUND_CAP,
 } from '../lib/acquisitionPipeline';
 import {
+  EXACT_WHATSAPP_PITCH,
   FORBIDDEN_DEV_DEVICE_ID,
   OFFICIAL_UPI_ID,
   assertNoForbiddenDeviceId,
   buildExactWhatsAppPitch,
   buildOfficialDeliveryNotice,
   containsForbiddenDeviceId,
+  getCustomSalesTemplate,
   parseLucknowMeta,
+  resetCustomSalesTemplate,
+  saveCustomSalesTemplate,
   upsertLucknowMeta,
 } from '../config/productFeatures';
 import { createRecord, logActivity, updateRecord } from '../lib/firestoreService';
@@ -118,6 +125,9 @@ export function LucknowBatchQueuePanel({
   const [modalError, setModalError] = useState<string | null>(null);
   const [savingMeta, setSavingMeta] = useState(false);
   const [copiedMsg2, setCopiedMsg2] = useState(false);
+  const [pitchEditorOpen, setPitchEditorOpen] = useState(false);
+  const [pitchDraft, setPitchDraft] = useState<string>(() => getCustomSalesTemplate('demo_pitch') ?? EXACT_WHATSAPP_PITCH);
+  const [pitchIsCustom, setPitchIsCustom] = useState<boolean>(() => Boolean(getCustomSalesTemplate('demo_pitch')));
 
   // Map existing CRM leads by normalizedContact for instant dedup & linking
   const crmByPhone = useMemo(() => {
@@ -608,6 +618,25 @@ export function LucknowBatchQueuePanel({
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
+            onClick={() => {
+              setPitchDraft(getCustomSalesTemplate('demo_pitch') ?? EXACT_WHATSAPP_PITCH);
+              setPitchIsCustom(Boolean(getCustomSalesTemplate('demo_pitch')));
+              setPitchEditorOpen((v) => !v);
+            }}
+            className={btnSecondaryClass}
+          >
+            <Edit3 className="w-4 h-4 text-gold-400" />
+            <span>
+              {pitchEditorOpen
+                ? t('Pitch Band Karein', 'पिच बंद करें')
+                : pitchIsCustom
+                  ? t('Custom Pitch Badlein', 'कस्टम पिच बदलें')
+                  : t('Pitch Badlein', 'पिच बदलें')}
+            </span>
+          </button>
+
+          <button
+            type="button"
             disabled={importing || importedCount === LUCKNOW_VERIFIED_LEADS.length}
             onClick={() => void handleImportAll56()}
             className={btnSecondaryClass}
@@ -646,6 +675,75 @@ export function LucknowBatchQueuePanel({
           </button>
         </div>
       </div>
+
+      {/* Inline Manual Message 1 Pitch Editor */}
+      {pitchEditorOpen && (
+        <div className="px-5 py-4 border-b border-gold-500/30 bg-obsidian/85 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-gold-300">
+              <Edit3 className="w-3.5 h-3.5" />
+              <span>{t('Message 1 WhatsApp Pitch (Manual Edit)', 'मैसेज 1 WhatsApp पिच (अपने हाथ से बदलें)')}</span>
+            </div>
+            <span className="text-[10px] font-mono text-slate-400">
+              Tags: {'{shop_name}'} · {'{area}'} · {'{owner_name}'} · {'{city}'}
+            </span>
+          </div>
+          <textarea
+            rows={8}
+            value={pitchDraft}
+            onChange={(e) => setPitchDraft(e.target.value)}
+            className={`${inputClass} font-sans text-xs leading-relaxed`}
+          />
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              disabled={!pitchIsCustom}
+              onClick={() => {
+                resetCustomSalesTemplate('demo_pitch');
+                setPitchDraft(EXACT_WHATSAPP_PITCH);
+                setPitchIsCustom(false);
+                setNotice({
+                  kind: 'ok',
+                  text: t('Default Message 1 pitch wapas set ho gaya.', 'डिफ़ॉल्ट मैसेज 1 पिच वापस सेट हो गया।'),
+                });
+              }}
+              className={`${btnSecondaryClass} disabled:opacity-45`}
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>{t('Default Wapas Laayein', 'डिफ़ॉल्ट वापस लाएँ')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (containsForbiddenDeviceId(pitchDraft)) {
+                  setNotice({
+                    kind: 'err',
+                    text: t(
+                      `Security Block: ${FORBIDDEN_DEV_DEVICE_ID} pitch mein save nahi ho sakta.`,
+                      `सुरक्षा ब्लॉक: ${FORBIDDEN_DEV_DEVICE_ID} पिच में सेव नहीं हो सकता।`
+                    ),
+                  });
+                  return;
+                }
+                saveCustomSalesTemplate('demo_pitch', pitchDraft);
+                setPitchIsCustom(true);
+                setPitchEditorOpen(false);
+                setNotice({
+                  kind: 'ok',
+                  text: t(
+                    'Custom Message 1 pitch save ho gaya! Ab sabhi batch drafts aur Share buttons yahi pitch bhejenge.',
+                    'कस्टम मैसेज 1 पिच सेव हो गया! अब सभी बैच ड्राफ्ट और शेयर बटन यही पिच भेजेंगे।'
+                  ),
+                });
+              }}
+              className={btnPrimaryClass}
+            >
+              <Save className="w-4 h-4" />
+              <span>{t('Pitch Save Karein', 'पिच सेव करें')}</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Photo Attach / Upload Kit (3923 / 3925 / 3926 persisted in IndexedDB) */}
       <div className="px-5 py-3 border-b border-slate-800/80 bg-navy-950/60">

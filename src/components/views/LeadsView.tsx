@@ -101,7 +101,7 @@ export function LeadsView({ data, onChanged }: LeadsViewProps) {
   const [storeError, setStoreError] = useState<string | null>(null);
   const [storeSavedMsg, setStoreSavedMsg] = useState<string | null>(null);
   const [storeConfig, setStoreConfig] = useState<PublicStoreConfig>({
-    bookingWhatsappNumber: '',
+    bookingWhatsappNumber: '917310208896',
     heroVideoUrl: '',
     pricingDisplayNote: '',
     trialDays: 10,

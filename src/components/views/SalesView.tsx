@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Sparkles, CheckCircle2, Plus, Save, MessageCircle, Copy, Check, Wand2, FileText, Trash2, Image as ImageIcon } from 'lucide-react';
+import { Sparkles, CheckCircle2, Plus, Save, MessageCircle, Copy, Check, Wand2, FileText, Trash2, Image as ImageIcon, Edit3, RotateCcw } from 'lucide-react';
 import type { DealerDataset, Priority, ProductSettingsRecord } from '../../types';
 import { buildWhatsAppShareUrl, callAuthorizedApi, formatDateTime, todayISO } from '../../lib/utils';
 import { createRecord, deleteRecord, logActivity, saveProductSettings, updateRecord } from '../../lib/firestoreService';
@@ -8,12 +8,17 @@ import { sharePitchWithPhotos } from '../../lib/whatsappMediaStore';
 import { WhatsAppMediaKit } from '../WhatsAppMediaKit';
 import { useLanguage } from '../../lib/i18n';
 import {
+  FORBIDDEN_DEV_DEVICE_ID,
   SALES_TEMPLATE_TABS,
   VERIFIED_PRODUCT_KB,
+  containsForbiddenDeviceId,
   generateBookCode,
   generateDeviceId,
   generateUnlockCode,
+  getCustomSalesTemplate,
   renderSalesTemplate,
+  resetCustomSalesTemplate,
+  saveCustomSalesTemplate,
 } from '../../config/productFeatures';
 import {
   PageHeader,
@@ -50,6 +55,13 @@ export function SalesView({ data, onChanged }: SalesViewProps) {
   });
   const [copiedTpl, setCopiedTpl] = useState(false);
   const [mediaShareNotice, setMediaShareNotice] = useState<string | null>(null);
+  const [tplDraftBody, setTplDraftBody] = useState<string>(() => {
+    const saved = getCustomSalesTemplate('demo_pitch');
+    return saved ?? SALES_TEMPLATE_TABS[0].body('hinglish');
+  });
+  const [tplIsCustom, setTplIsCustom] = useState<boolean>(() => Boolean(getCustomSalesTemplate('demo_pitch')));
+  const [tplEditOpen, setTplEditOpen] = useState(true);
+  const [tplSaveNotice, setTplSaveNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   const [shopName, setShopName] = useState('');
   const [leadId, setLeadId] = useState('');
@@ -78,6 +90,14 @@ export function SalesView({ data, onChanged }: SalesViewProps) {
   useEffect(() => {
     setSettings(data.productSettings);
   }, [data.productSettings]);
+
+  useEffect(() => {
+    const active = SALES_TEMPLATE_TABS.find((item) => item.id === tplId) ?? SALES_TEMPLATE_TABS[0];
+    const saved = getCustomSalesTemplate(tplId);
+    setTplDraftBody(saved ?? active.body(lang));
+    setTplIsCustom(Boolean(saved));
+    setTplSaveNotice(null);
+  }, [tplId, lang]);
 
   const handleLogInbound = async () => {
     if (!shopName.trim() || !customerQuestion.trim()) return;
@@ -535,7 +555,7 @@ export function SalesView({ data, onChanged }: SalesViewProps) {
 
       {tab === 'templates' && (() => {
         const activeTpl = SALES_TEMPLATE_TABS.find((item) => item.id === tplId) ?? SALES_TEMPLATE_TABS[0];
-        const rendered = renderSalesTemplate(activeTpl.body(lang), {
+        const rendered = renderSalesTemplate(tplDraftBody, {
           shopName: tplShop,
           deviceId: tplDeviceId,
           planPrice: tplPlanPrice,
@@ -544,6 +564,53 @@ export function SalesView({ data, onChanged }: SalesViewProps) {
           upiId: tplUpiId,
         });
         const waShareUrl = tplPhone.trim() ? buildWhatsAppShareUrl(tplPhone, rendered) : null;
+        const placeholderTokens =
+          tplId === 'demo_pitch'
+            ? ['{shop_name}', '{area}', '{owner_name}', '{city}']
+            : ['{shopName}', '{deviceId}', '{planPrice}', '{upiId}', '{unlockCode}', '{bookCode}'];
+
+        const handleSaveCustomTpl = () => {
+          setTplSaveNotice(null);
+          if (containsForbiddenDeviceId(tplDraftBody)) {
+            setTplSaveNotice({
+              kind: 'err',
+              text: t(
+                `Security Block: ${FORBIDDEN_DEV_DEVICE_ID} pitch mein save karna mana hai.`,
+                `सुरक्षा ब्लॉक: ${FORBIDDEN_DEV_DEVICE_ID} पिच में सेव करना मना है।`
+              ),
+            });
+            return;
+          }
+          try {
+            saveCustomSalesTemplate(tplId, tplDraftBody);
+            setTplIsCustom(true);
+            setTplSaveNotice({
+              kind: 'ok',
+              text: t(
+                'WhatsApp pitch save ho gaya! Ab Copy, Share aur Lucknow Batch Queue sab jagah yahi naya pitch istemal hoga.',
+                'व्हाट्सएप पिच सेव हो गया! अब कॉपी, शेयर और लखनऊ बैच कतार — सब जगह यही नया पिच इस्तेमाल होगा।'
+              ),
+            });
+          } catch (err) {
+            setTplSaveNotice({
+              kind: 'err',
+              text: err instanceof Error ? err.message : t('Save nahi ho paya.', 'सेव नहीं हो पाया।'),
+            });
+          }
+        };
+
+        const handleResetCustomTpl = () => {
+          resetCustomSalesTemplate(tplId);
+          setTplDraftBody(activeTpl.body(lang));
+          setTplIsCustom(false);
+          setTplSaveNotice({
+            kind: 'ok',
+            text: t(
+              'Default verified pitch wapas aa gaya.',
+              'डिफ़ॉल्ट सत्यापित पिच वापस आ गया।'
+            ),
+          });
+        };
 
         return (
           <div className="bg-navy-950 border border-slate-800/90 rounded-xl p-5 sm:p-6 space-y-5">
@@ -700,8 +767,96 @@ export function SalesView({ data, onChanged }: SalesViewProps) {
               />
             </Field>
 
+            {/* Editable WhatsApp Pitch Template Box */}
+            <div className="rounded-xl border border-slate-700/90 bg-obsidian/90 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Edit3 className="w-4 h-4 text-gold-400" />
+                  <span className="text-sm font-semibold text-slate-100">
+                    {t('Apne Haath Se WhatsApp Pitch Badlein', 'अपने हाथ से WhatsApp पिच बदलें')}
+                  </span>
+                  <span
+                    className={`text-[10px] font-medium px-2 py-0.5 rounded border ${
+                      tplIsCustom
+                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                        : 'border-slate-700 bg-navy-950 text-slate-400'
+                    }`}
+                  >
+                    {tplIsCustom ? t('Custom Saved', 'कस्टम सेव है') : t('Default Pitch', 'डिफ़ॉल्ट पिच')}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTplEditOpen((v) => !v)}
+                  className="text-xs text-gold-300 hover:text-gold-200 underline cursor-pointer"
+                >
+                  {tplEditOpen ? t('Editor Chhupayein', 'एडिटर छुपाएं') : t('Editor Kholein', 'एडिटर खोलें')}
+                </button>
+              </div>
+
+              {tplEditOpen && (
+                <div className="space-y-2.5">
+                  <textarea
+                    rows={10}
+                    value={tplDraftBody}
+                    onChange={(e) => {
+                      setTplDraftBody(e.target.value);
+                      if (tplSaveNotice) setTplSaveNotice(null);
+                    }}
+                    className={`${inputClass} font-sans text-xs sm:text-sm leading-relaxed`}
+                  />
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+                    <span>{t('Auto-fill tags (tap karke jodein):', 'ऑटो-फिल टैग (टैप करके जोड़ें):')}</span>
+                    {placeholderTokens.map((tok) => (
+                      <button
+                        key={tok}
+                        type="button"
+                        onClick={() => setTplDraftBody((prev) => `${prev}${prev.endsWith(' ') || prev.endsWith('\n') || !prev ? '' : ' '}${tok}`)}
+                        className="px-2 py-0.5 rounded border border-slate-700 bg-navy-950 font-mono text-[11px] text-gold-300 hover:border-gold-400 cursor-pointer"
+                      >
+                        {tok}
+                      </button>
+                    ))}
+                  </div>
+                  {tplSaveNotice && (
+                    <div
+                      className={`rounded-lg border px-3 py-2 text-xs ${
+                        tplSaveNotice.kind === 'ok'
+                          ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-200'
+                          : 'border-rose-500/40 bg-rose-950/45 text-rose-200'
+                      }`}
+                    >
+                      {tplSaveNotice.text}
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      disabled={!tplIsCustom}
+                      onClick={handleResetCustomTpl}
+                      className={`${btnSecondaryClass} disabled:opacity-45`}
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>{t('Default Wapas Laayein', 'डिफ़ॉल्ट वापस लाएँ')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSaveCustomTpl}
+                      className={btnPrimaryClass}
+                    >
+                      <Save className="w-4 h-4" />
+                      <span>{t('Pitch Save Karein', 'पिच सेव करें')}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
             {/* Live Preview + 1-Tap Copy & WhatsApp Share */}
             <div className="rounded-xl border border-gold-500/30 bg-obsidian p-4 space-y-3">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-gold-300">
+                {t('Live Preview (Bhejne Ke Liye Taiyar)', 'लाइव प्रीव्यू (भेजने के लिए तैयार)')}
+              </div>
               <pre className="whitespace-pre-wrap text-sm text-slate-100 font-sans leading-relaxed">
                 {rendered}
               </pre>

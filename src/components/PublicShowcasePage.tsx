@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   LayoutGrid,
   Play,
@@ -58,7 +58,7 @@ import {
 } from '../lib/showcaseData';
 import { inputClass } from './ui/Shared';
 import { shouldMountSlide, useSwipeSlide } from '../lib/useSwipeSlide';
-import type { BookingRequestType, PublicStoreConfig } from '../types';
+import type { PublicStoreConfig } from '../types';
 
 interface PublicShowcasePageProps {
   onOpenAdminLogin: () => void;
@@ -102,10 +102,10 @@ const APP_FEATURES = [
   },
   {
     icon: Lock,
-    title: 'UPI & WhatsApp Renewal',
-    titleHi: 'UPI और WhatsApp रिन्यूअल',
-    desc: 'Select a plan, pay via UPI, and confirm manually on WhatsApp for safe, transparent renewal.',
-    descHi: 'प्लान चुनें, UPI पेमेंट करें और WhatsApp कन्फर्मेशन से सुरक्षित रिन्यूअल कराएं।',
+    title: 'Free Trial & In-App Unlock',
+    titleHi: 'फ्री ट्रायल और इन-ऐप अनलॉक',
+    desc: 'Zero payment on this website. Use the 10-day Free Demo APK first, then unlock once inside the APK after Soft-Lock.',
+    descHi: 'इस वेबसाइट पर अभी कोई पेमेंट नहीं करना है। 10-दिन FREE Demo APK चलाएं, ट्रायल के बाद Soft-Lock लगने पर सीधे APK के अंदर से 1 बार अनलॉक करें।',
   },
 ];
 
@@ -140,34 +140,35 @@ const AGENT_CAPACITY = [
 ];
 
 interface BookingFormProps {
-  defaultType?: BookingRequestType;
   storeConfig: PublicStoreConfig;
   onSuccessClose?: () => void;
 }
 
-function BookingForm({ defaultType = 'free_trial_demo', storeConfig, onSuccessClose }: BookingFormProps) {
+const DEFAULT_BOOKING_WHATSAPP = '917310208896';
+
+function formatDisplayPhone(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length === 12 && digits.startsWith('91')) {
+    return digits.slice(2);
+  }
+  return digits || raw;
+}
+
+function BookingForm({ storeConfig, onSuccessClose }: BookingFormProps) {
   const { lang, t } = useLanguage();
-  const [requestType, setRequestType] = useState<BookingRequestType>(defaultType);
-  const [shopName, setShopName] = useState('');
   const [ownerName, setOwnerName] = useState('');
+  const [shopName, setShopName] = useState('');
+  const [cityArea, setCityArea] = useState('');
   const [contactNumber, setContactNumber] = useState('');
-  const [city, setCity] = useState('');
-  const [area, setArea] = useState('');
-  const [mobileSellingAvailable, setMobileSellingAvailable] = useState(true);
-  const [repairingAvailable, setRepairingAvailable] = useState(true);
-  const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<{
     bookingId: string;
+    ownerName: string;
     shopName: string;
+    cityArea: string;
     contactNumber: string;
-    requestType: BookingRequestType;
   } | null>(null);
-
-  useEffect(() => {
-    setRequestType(defaultType);
-  }, [defaultType]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -178,27 +179,17 @@ function BookingForm({ defaultType = 'free_trial_demo', storeConfig, onSuccessCl
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          shopName,
           ownerName,
+          shopName,
           contactNumber,
-          city,
-          area,
-          shopCategory:
-            mobileSellingAvailable && repairingAvailable
-              ? 'Mobile Sale & Repair'
-              : repairingAvailable
-                ? 'Mobile Repairing'
-                : 'Mobile Retail',
-          mobileSellingAvailable,
-          repairingAvailable,
-          requestType,
-          selectedPlanLabel:
-            requestType === 'free_trial_demo'
-              ? `${storeConfig.trialDays}-Day Free Trial`
-              : requestType === 'buy_subscription'
-                ? storeConfig.pricingDisplayNote || 'Subscription Plan Inquiry'
-                : 'Callback Request',
-          notes,
+          city: cityArea,
+          area: '',
+          shopCategory: 'Mobile Retail & Repair',
+          mobileSellingAvailable: true,
+          repairingAvailable: true,
+          requestType: 'free_trial_demo',
+          selectedPlanLabel: `${storeConfig.trialDays}-Day Free Trial (₹0)`,
+          notes: '',
         }),
       });
       const json = (await resp.json()) as { bookingId?: string; error?: string };
@@ -207,16 +198,15 @@ function BookingForm({ defaultType = 'free_trial_demo', storeConfig, onSuccessCl
       }
       setConfirmation({
         bookingId: json.bookingId,
+        ownerName: ownerName.trim(),
         shopName: shopName.trim(),
+        cityArea: cityArea.trim(),
         contactNumber: contactNumber.trim(),
-        requestType,
       });
-      setShopName('');
       setOwnerName('');
+      setShopName('');
+      setCityArea('');
       setContactNumber('');
-      setCity('');
-      setArea('');
-      setNotes('');
     } catch (err) {
       setError(err instanceof Error ? err.message : t('Booking submit fail hui.', 'बुकिंग भेजने में समस्या आई।'));
     } finally {
@@ -225,21 +215,13 @@ function BookingForm({ defaultType = 'free_trial_demo', storeConfig, onSuccessCl
   };
 
   if (confirmation) {
-    const reqLabel =
-      confirmation.requestType === 'buy_subscription'
-        ? t('Subscription Buy Request', 'सब्सक्रिप्शन खरीद अनुरोध')
-        : confirmation.requestType === 'callback'
-          ? t('Callback Request', 'कॉल बैक अनुरोध')
-          : t('10-Day Free Demo APK', '10-दिन फ्री डेमो APK');
-
+    const waNumber = storeConfig.bookingWhatsappNumber || DEFAULT_BOOKING_WHATSAPP;
     const waText =
       lang === 'hindi'
-        ? `नमस्ते ${VERIFIED_DEMO_SHOP.technicianNameHi}, मैंने ${VERIFIED_DEMO_SHOP.shopNameHi} v2.0 ऐप बुक किया है।\nबुकिंग ID: ${confirmation.bookingId}\nदुकान: ${confirmation.shopName}\nअनुरोध: ${reqLabel}\nमोबाइल: ${confirmation.contactNumber}`
-        : `Namaste ${VERIFIED_DEMO_SHOP.technicianName}, maine ${VERIFIED_DEMO_SHOP.shopName} v2.0 App book kiya hai.\nBooking ID: ${confirmation.bookingId}\nShop: ${confirmation.shopName}\nRequest: ${reqLabel}\nMobile: ${confirmation.contactNumber}`;
+        ? `नमस्ते ${VERIFIED_DEMO_SHOP.technicianNameHi}, मैंने 10-दिन FREE Demo APK (₹0) बुक किया है।\nबुकिंग ID: ${confirmation.bookingId}\nनाम: ${confirmation.ownerName}\nदुकान: ${confirmation.shopName}\nशहर/इलाका: ${confirmation.cityArea}\nWhatsApp: ${confirmation.contactNumber}`
+        : `Namaste ${VERIFIED_DEMO_SHOP.technicianName}, maine 10-Day FREE Demo APK (₹0) book kiya hai.\nBooking ID: ${confirmation.bookingId}\nOwner: ${confirmation.ownerName}\nShop: ${confirmation.shopName}\nCity/Area: ${confirmation.cityArea}\nWhatsApp: ${confirmation.contactNumber}`;
 
-    const waUrl = storeConfig.bookingWhatsappNumber
-      ? buildWhatsAppShareUrl(storeConfig.bookingWhatsappNumber, waText)
-      : null;
+    const waUrl = buildWhatsAppShareUrl(waNumber, waText);
 
     return (
       <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/30 p-6 space-y-4 text-center">
@@ -248,12 +230,12 @@ function BookingForm({ defaultType = 'free_trial_demo', storeConfig, onSuccessCl
         </div>
         <div>
           <h4 className="font-display text-xl font-semibold text-white">
-            {t('Booking Request Mil Gayi!', 'बुकिंग अनुरोध मिल गया!')}
+            {t('FREE Trial Booking Mil Gayi!', 'FREE ट्रायल बुकिंग मिल गई!')}
           </h4>
           <p className="mt-1 text-sm text-slate-300">
             {t(
-              'Hamari team jaldi hi aapko Demo APK link aur payment details share karegi.',
-              'हमारी टीम जल्द ही आपको डेमो APK लिंक और पेमेंट जानकारी साझा करेगी।'
+              'Abhi ₹0 payment hai. Hamari team jaldi hi WhatsApp par aapko 10-din ka FREE Demo APK link bhejegi.',
+              'अभी ₹0 पेमेंट है। हमारी टीम जल्द ही WhatsApp पर आपको 10-दिन का FREE Demo APK लिंक भेजेगी।'
             )}
           </p>
         </div>
@@ -292,49 +274,29 @@ function BookingForm({ defaultType = 'free_trial_demo', storeConfig, onSuccessCl
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      {/* Request Type Selector */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-        {(
-          [
-            {
-              id: 'free_trial_demo' as const,
-              label: t(`${storeConfig.trialDays}-Day Free Trial`, `${storeConfig.trialDays}-दिन फ्री ट्रायल`),
-            },
-            {
-              id: 'buy_subscription' as const,
-              label: t('Buy / Subscribe (UPI)', 'खरीदें / सब्सक्रिप्शन'),
-            },
-            {
-              id: 'callback' as const,
-              label: t('Demo Call Back', 'डेमो कॉल बैक'),
-            },
-          ] as const
-        ).map((opt) => (
-          <button
-            key={opt.id}
-            type="button"
-            onClick={() => setRequestType(opt.id)}
-            className={`px-3 py-2.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
-              requestType === opt.id
-                ? 'bg-[#f0932b] border-[#f0932b] text-slate-950'
-                : 'bg-obsidian/80 border-slate-700/80 text-slate-200 hover:border-gold-500/50'
-            }`}
-          >
-            {opt.label}
-          </button>
-        ))}
-      </div>
-
       {error && (
         <div className="rounded-lg border border-rose-500/40 bg-rose-950/50 p-3 text-xs text-rose-200">
           {error}
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label className="block text-xs font-medium text-slate-300 mb-1.5">
-            {t('Dukaan Ka Naam', 'दुकान का नाम')} *
+            {t('Owner Name', 'मालिक का नाम (Owner Name)')} *
+          </label>
+          <input
+            type="text"
+            required
+            value={ownerName}
+            onChange={(e) => setOwnerName(e.target.value)}
+            placeholder={t('Aapka poora naam', 'आपका पूरा नाम')}
+            className={inputClass}
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-slate-300 mb-1.5">
+            {t('Shop Name', 'दुकान का नाम (Shop Name)')} *
           </label>
           <input
             type="text"
@@ -347,19 +309,20 @@ function BookingForm({ defaultType = 'free_trial_demo', storeConfig, onSuccessCl
         </div>
         <div>
           <label className="block text-xs font-medium text-slate-300 mb-1.5">
-            {t('Malik Ka Naam', 'मालिक का नाम')}
+            {t('City / Area', 'शहर / इलाका (City/Area)')} *
           </label>
           <input
             type="text"
-            value={ownerName}
-            onChange={(e) => setOwnerName(e.target.value)}
-            placeholder={t('Aapka naam', 'आपका नाम')}
+            required
+            value={cityArea}
+            onChange={(e) => setCityArea(e.target.value)}
+            placeholder={t('Jaise: Lucknow, Alambagh', 'जैसे: लखनऊ, आलमबाग')}
             className={inputClass}
           />
         </div>
         <div>
           <label className="block text-xs font-medium text-slate-300 mb-1.5">
-            {t('Mobile / WhatsApp Number', 'मोबाइल / WhatsApp नंबर')} *
+            {t('WhatsApp Number', 'WhatsApp नंबर')} *
           </label>
           <input
             type="tel"
@@ -370,91 +333,25 @@ function BookingForm({ defaultType = 'free_trial_demo', storeConfig, onSuccessCl
             className={inputClass}
           />
         </div>
-        <div>
-          <label className="block text-xs font-medium text-slate-300 mb-1.5">
-            {t('Shehar (City)', 'शहर')}
-          </label>
-          <input
-            type="text"
-            value={city}
-            onChange={(e) => setCity(e.target.value)}
-            placeholder={t('Jaise: Prayagraj, Lucknow', 'जैसे: प्रयागराज, लखनऊ')}
-            className={inputClass}
-          />
-        </div>
-      </div>
-
-      <div>
-        <label className="block text-xs font-medium text-slate-300 mb-1.5">
-          {t('Area / Bazaar', 'इलाका / बाज़ार')}
-        </label>
-        <input
-          type="text"
-          value={area}
-          onChange={(e) => setArea(e.target.value)}
-          placeholder={t('Civil Lines, Main Market...', 'सिविल लाइन्स, मेन मार्केट...')}
-          className={inputClass}
-        />
-      </div>
-
-      <div className="flex flex-wrap gap-5 pt-0.5">
-        <label className="inline-flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={mobileSellingAvailable}
-            onChange={(e) => setMobileSellingAvailable(e.target.checked)}
-            className="rounded border-slate-600 bg-obsidian text-[#f0932b] focus:ring-[#f0932b]"
-          />
-          {t('Mobile Selling Hoti Hai', 'मोबाइल बिक्री होती है')}
-        </label>
-        <label className="inline-flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={repairingAvailable}
-            onChange={(e) => setRepairingAvailable(e.target.checked)}
-            className="rounded border-slate-600 bg-obsidian text-[#f0932b] focus:ring-[#f0932b]"
-          />
-          {t('Mobile Repairing Hoti Hai', 'मोबाइल रिपेयरिंग होती है')}
-        </label>
-      </div>
-
-      <div>
-        <label className="block text-xs font-medium text-slate-300 mb-1.5">
-          {t('Zaroorat / Sawal (Optional)', 'जरूरत / सवाल (वैकल्पिक)')}
-        </label>
-        <textarea
-          rows={2}
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          placeholder={t(
-            'Demo link WhatsApp par chahiye, plan price jaanni hai, ya koi sawaal...',
-            'डेमो लिंक WhatsApp पर चाहिए, प्लान कीमत जाननी है, या कोई सवाल...'
-          )}
-          className={inputClass}
-        />
       </div>
 
       <button
         type="submit"
         disabled={submitting}
-        className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold rounded-lg bg-[#f0932b] text-slate-950 hover:bg-[#f6a648] disabled:opacity-60 transition-colors cursor-pointer"
+        className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 text-sm font-semibold rounded-lg bg-[#f0932b] text-slate-950 hover:bg-[#f6a648] disabled:opacity-60 transition-colors cursor-pointer"
       >
         <span>
           {submitting
             ? t('Booking Ho Rahi Hai...', 'बुकिंग हो रही है...')
-            : requestType === 'buy_subscription'
-              ? t('App Buy / UPI Details Book Karein', 'ऐप खरीद / UPI विवरण बुक करें')
-              : requestType === 'callback'
-                ? t('Call Back Book Karein', 'कॉल बैक बुक करें')
-                : t(`${storeConfig.trialDays}-Day Free Demo Book Karein`, `${storeConfig.trialDays}-दिन फ्री डेमो बुक करें`)}
+            : '10-दिन FREE ट्रायल बुक करें (अभी ₹0)'}
         </span>
         {!submitting && <ArrowRight className="w-4 h-4" />}
       </button>
 
-      <p className="text-[11px] text-slate-400 text-center">
+      <p className="text-[11px] text-emerald-300/90 text-center font-medium">
         {t(
-          'Payment confirmation manual UPI + WhatsApp se hota hai. Koi auto-charge nahi hota.',
-          'भुगतान की पुष्टि मैनुअल UPI + WhatsApp से होती है। कोई ऑटो-चार्ज नहीं होता।'
+          '100% Free Demo Booking (₹0) — is website par koi payment nahi liya jata.',
+          '100% FREE डेमो बुकिंग (₹0) — इस वेबसाइट पर कोई पेमेंट नहीं लिया जाता।'
         )}
       </p>
     </form>
@@ -466,16 +363,14 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
   const { playing, togglePlaying } = useCinema();
   const [sceneIdx, setSceneIdx] = useState(0);
   const [bookModalOpen, setBookModalOpen] = useState(false);
-  const [bookModalType, setBookModalType] = useState<BookingRequestType>('free_trial_demo');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [storeConfig, setStoreConfig] = useState<PublicStoreConfig>({
-    bookingWhatsappNumber: '',
+    bookingWhatsappNumber: DEFAULT_BOOKING_WHATSAPP,
     heroVideoUrl: '',
-    pricingDisplayNote: 'Monthly ₹499 · 6-Monthly ₹2,499 · Add-On Book ₹299 · 10-Day Free Trial',
+    pricingDisplayNote: '₹499 / month · ₹2,499 / 6 months (सिर्फ़ जानकारी के लिए — अभी ₹0)',
     trialDays: 10,
-    supportNote: 'Official Support Desk · UPI & Manual UTR Verification',
+    supportNote: '10-Day Free Demo Trial · ₹0 Now',
   });
-  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const heroSlides = APP_OVERVIEW_SLIDES;
   const safeSceneIdx = sceneIdx % heroSlides.length;
@@ -486,7 +381,13 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
       .then((r) => (r.ok ? r.json() : null))
       .then((cfg) => {
         if (cfg && typeof cfg === 'object') {
-          setStoreConfig((prev) => ({ ...prev, ...cfg }));
+          const next = cfg as Partial<PublicStoreConfig>;
+          setStoreConfig((prev) => ({
+            ...prev,
+            ...next,
+            bookingWhatsappNumber: next.bookingWhatsappNumber?.trim() || DEFAULT_BOOKING_WHATSAPP,
+            heroVideoUrl: '',
+          }));
         }
       })
       .catch(() => {});
@@ -497,24 +398,22 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
     activeIdx: safeSceneIdx,
     playing,
     intervalMs: 6500,
-    disabled: Boolean(storeConfig.heroVideoUrl),
+    disabled: false,
     onChange: setSceneIdx,
   });
 
-  useEffect(() => {
-    if (!videoRef.current) return;
-    if (playing) {
-      videoRef.current.play().catch(() => {});
-    } else {
-      videoRef.current.pause();
-    }
-  }, [playing]);
-
-  const openBookingModal = (type: BookingRequestType) => {
-    setBookModalType(type);
+  const openBookingModal = () => {
     setBookModalOpen(true);
     setMobileNavOpen(false);
   };
+
+  const whatsappContactNumber = storeConfig.bookingWhatsappNumber || DEFAULT_BOOKING_WHATSAPP;
+  const directWhatsappUrl = buildWhatsAppShareUrl(
+    whatsappContactNumber,
+    lang === 'hindi'
+      ? 'नमस्ते, मुझे अपनी दुकान के लिए 10-दिन FREE Demo APK के बारे में जानकारी चाहिए।'
+      : 'Namaste, mujhe apni dukaan ke liye 10-Day FREE Demo APK ke baare mein jaankari chahiye.'
+  );
 
   const prevHeroSlide = () => setSceneIdx((i) => (i - 1 + heroSlides.length) % heroSlides.length);
   const nextHeroSlide = () => setSceneIdx((i) => (i + 1) % heroSlides.length);
@@ -533,8 +432,8 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
               <div className="font-display text-lg sm:text-xl font-bold tracking-tight text-white">
                 LAXMI AI DEALER
               </div>
-              <div className="text-[10px] font-semibold tracking-[0.14em] text-[#f0932b] uppercase">
-                {t('Universal Growth OS', 'ऑल-सेक्टर ग्रोथ सिस्टम')}
+              <div className="text-[10px] font-semibold tracking-[0.06em] text-[#f0932b]">
+                {t('अपनी दुकान का Branded App बुक करें', 'अपनी दुकान का Branded App बुक करें')}
               </div>
             </div>
           </a>
@@ -550,17 +449,17 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
               {t('15 AI Modules', '15 AI विभाग')}
             </a>
             <a href="#book-app" className="hover:text-[#f0932b] transition-colors whitespace-nowrap">
-              {t('Plans & UPI', 'प्लान और UPI')}
+              {t('Plans (Info Only)', 'प्लान जानकारी')}
             </a>
           </nav>
 
           <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
-              onClick={() => openBookingModal('free_trial_demo')}
+              onClick={openBookingModal}
               className="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-full bg-[#f0932b] hover:bg-[#f6a648] text-slate-950 text-xs sm:text-sm font-semibold shadow-lg transition-colors whitespace-nowrap cursor-pointer"
             >
-              <span>{t('Book / Buy App', 'ऐप बुक / खरीदें')}</span>
+              <span>{t('FREE ट्रायल (₹0)', 'FREE ट्रायल (₹0)')}</span>
               <LayoutGrid className="w-4 h-4" />
             </button>
             <button
@@ -586,7 +485,7 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
               {t('15 AI Modules', '15 AI विभाग')}
             </a>
             <a href="#book-app" onClick={() => setMobileNavOpen(false)} className="block py-2 text-sm text-slate-200">
-              {t('Plans & UPI', 'प्लान और UPI')}
+              {t('Plans (Info Only)', 'प्लान जानकारी')}
             </a>
           </div>
         )}
@@ -609,8 +508,8 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
             <span className="hidden sm:inline text-slate-700">|</span>
             <span className="hidden sm:inline text-slate-400 truncate">
               {t(
-                `${storeConfig.trialDays}-Day Free Trial · ${storeConfig.supportNote}`,
-                `${storeConfig.trialDays}-दिन फ्री ट्रायल · UPI और WhatsApp रिन्यूअल`
+                `${storeConfig.trialDays}-Day FREE Demo Trial · ₹0 Now (No Payment on Website)`,
+                `${storeConfig.trialDays}-दिन FREE ट्रायल · अभी ₹0 (कोई पेमेंट नहीं)`
               )}
             </span>
           </div>
@@ -643,39 +542,26 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
         {...heroSwipeHandlers}
         className="perspective-stage relative min-h-[380px] sm:min-h-[430px] lg:min-h-[min(calc(100vh-160px),560px)] flex flex-col justify-between overflow-hidden touch-pan-y select-none bg-[#060b16]/45"
       >
-        {/* Background Video (Admin-configured MP4) OR App Overview Cinema Reel */}
+        {/* Animated App Overview Cinema Slideshow */}
         <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
-          {storeConfig.heroVideoUrl ? (
-            <video
-              ref={videoRef}
-              src={storeConfig.heroVideoUrl}
-              poster={APP_OVERVIEW_SLIDES[0].image}
-              autoPlay
-              muted
-              loop
-              playsInline
-              className="pointer-events-none w-full h-full object-cover object-[center_22%]"
-            />
-          ) : (
-            heroSlides.map((slide, idx) => {
-              if (!shouldMountSlide(idx, safeSceneIdx, heroSlides.length)) return null;
-              const isActive = idx === safeSceneIdx;
-              return (
-                <img
-                  key={slide.id}
-                  src={slide.image}
-                  alt={slide.imageAlt}
-                  draggable={false}
-                  decoding="async"
-                  loading={isActive ? 'eager' : 'lazy'}
-                  referrerPolicy="no-referrer"
-                  className={`pointer-events-none absolute inset-0 w-full h-full object-cover object-[center_22%] transition-opacity duration-700 select-none ${
-                    isActive ? 'opacity-100' : 'opacity-0'
-                  } ${isActive && playing ? slide.kbClass : ''}`}
-                />
-              );
-            })
-          )}
+          {heroSlides.map((slide, idx) => {
+            if (!shouldMountSlide(idx, safeSceneIdx, heroSlides.length)) return null;
+            const isActive = idx === safeSceneIdx;
+            return (
+              <img
+                key={slide.id}
+                src={slide.image}
+                alt={slide.imageAlt}
+                draggable={false}
+                decoding="async"
+                loading={isActive ? 'eager' : 'lazy'}
+                referrerPolicy="no-referrer"
+                className={`pointer-events-none absolute inset-0 w-full h-full object-cover object-[center_22%] transition-opacity duration-700 select-none ${
+                  isActive ? 'opacity-100' : 'opacity-0'
+                } ${isActive && playing ? slide.kbClass : ''}`}
+              />
+            );
+          })}
           {/* Lighter cinematic scrim so all AI-generated photos shine vividly */}
           <div
             aria-hidden="true"
@@ -724,24 +610,22 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
               </div>
             </div>
 
-            {/* Direct Client Action CTAs */}
+            {/* Direct Client Action CTAs — Strictly ₹0 Free Trial */}
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <button
                 type="button"
-                onClick={() => openBookingModal('free_trial_demo')}
+                onClick={openBookingModal}
                 className="inline-flex items-center gap-2 px-5 sm:px-6 py-2.5 sm:py-3 rounded-lg bg-[#f0932b] hover:bg-[#f6a648] text-slate-950 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer shadow-lg"
               >
-                <span>{t('Book 10-Day Free Demo', '10-दिन फ्री डेमो बुक करें')}</span>
+                <span>10-दिन FREE ट्रायल बुक करें (अभी ₹0)</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
-              <button
-                type="button"
-                onClick={() => openBookingModal('buy_subscription')}
-                className="inline-flex items-center gap-2 px-5 sm:px-6 py-2.5 sm:py-3 rounded-lg bg-white/10 hover:bg-white/20 border border-white/25 text-white text-xs sm:text-sm font-semibold backdrop-blur-sm transition-colors whitespace-nowrap cursor-pointer"
+              <a
+                href="#book-app"
+                className="inline-flex items-center gap-2 px-5 sm:px-6 py-2.5 sm:py-3 rounded-lg bg-white/10 hover:bg-white/20 border border-white/25 text-white text-xs sm:text-sm font-semibold backdrop-blur-sm transition-colors whitespace-nowrap"
               >
-                <CreditCard className="w-4 h-4 text-gold-300" />
-                <span>{t('Buy App / UPI Plan', 'ऐप खरीदें / UPI प्लान')}</span>
-              </button>
+                <span>{t('View Plans (Info Only)', 'प्लान देखें (सिर्फ जानकारी)')}</span>
+              </a>
             </div>
           </div>
         </div>
@@ -749,56 +633,51 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
         {/* Bottom Progress Bars + Prev/Next + Play/Pause (Swipeable on Android!) */}
         <div className="relative z-20 max-w-7xl mx-auto w-full px-4 sm:px-6 pb-3 flex items-center justify-between gap-4">
           <div className="flex items-center gap-1.5 sm:gap-2 flex-1 max-w-md">
-            {!storeConfig.heroVideoUrl &&
-              heroSlides.map((slide, idx) => {
-                const isActive = idx === safeSceneIdx;
-                return (
-                  <button
-                    key={slide.id}
-                    type="button"
-                    aria-label={`Slide ${idx + 1}`}
-                    onClick={() => setSceneIdx(idx)}
-                    className="h-1.5 flex-1 rounded-full bg-white/25 overflow-hidden cursor-pointer"
-                  >
-                    <div
-                      key={`${slide.id}-${isActive && playing ? 'run' : 'idle'}-${safeSceneIdx}`}
-                      className={`h-full bg-[#f0932b] ${
-                        isActive
-                          ? playing
-                            ? 'w-full animate-scene-progress'
-                            : 'w-full'
-                          : 'w-0'
-                      }`}
-                    />
-                  </button>
-                );
-              })}
+            {heroSlides.map((slide, idx) => {
+              const isActive = idx === safeSceneIdx;
+              return (
+                <button
+                  key={slide.id}
+                  type="button"
+                  aria-label={`Slide ${idx + 1}`}
+                  onClick={() => setSceneIdx(idx)}
+                  className="h-1.5 flex-1 rounded-full bg-white/25 overflow-hidden cursor-pointer"
+                >
+                  <div
+                    key={`${slide.id}-${isActive && playing ? 'run' : 'idle'}-${safeSceneIdx}`}
+                    className={`h-full bg-[#f0932b] ${
+                      isActive
+                        ? playing
+                          ? 'w-full animate-scene-progress'
+                          : 'w-full'
+                        : 'w-0'
+                    }`}
+                  />
+                </button>
+              );
+            })}
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {!storeConfig.heroVideoUrl && (
-              <>
-                <span className="sm:hidden text-[10px] font-medium text-slate-200/90 whitespace-nowrap pr-0.5">
-                  {t('Swipe ↔', 'स्वाइप ↔')}
-                </span>
-                <button
-                  type="button"
-                  onClick={prevHeroSlide}
-                  aria-label={t('Pichhla slide', 'पिछला स्लाइड')}
-                  className="w-10 h-10 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-full bg-black/60 hover:bg-black/85 active:scale-95 border border-white/25 text-white backdrop-blur-sm transition-colors cursor-pointer"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={nextHeroSlide}
-                  aria-label={t('Agla slide', 'अगला स्लाइड')}
-                  className="w-10 h-10 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-full bg-black/60 hover:bg-black/85 active:scale-95 border border-white/25 text-white backdrop-blur-sm transition-colors cursor-pointer"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </>
-            )}
+            <span className="sm:hidden text-[10px] font-medium text-slate-200/90 whitespace-nowrap pr-0.5">
+              {t('Swipe ↔', 'स्वाइप ↔')}
+            </span>
+            <button
+              type="button"
+              onClick={prevHeroSlide}
+              aria-label={t('Pichhla slide', 'पिछला स्लाइड')}
+              className="w-10 h-10 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-full bg-black/60 hover:bg-black/85 active:scale-95 border border-white/25 text-white backdrop-blur-sm transition-colors cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={nextHeroSlide}
+              aria-label={t('Agla slide', 'अगला स्लाइड')}
+              className="w-10 h-10 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-full bg-black/60 hover:bg-black/85 active:scale-95 border border-white/25 text-white backdrop-blur-sm transition-colors cursor-pointer"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
             <button
               type="button"
               onClick={togglePlaying}
@@ -812,41 +691,39 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
         </div>
 
         {/* Clickable Visual Thumbnail Strip (compact so entire slide stays above the fold) */}
-        {!storeConfig.heroVideoUrl && (
-          <div className="relative z-20 max-w-7xl mx-auto w-full px-4 sm:px-6 pb-3.5">
-            <div className="flex gap-2 overflow-x-auto pb-1">
-              {heroSlides.map((s, i) => {
-                const isActive = i === safeSceneIdx;
-                return (
-                  <button
-                    key={`thumb-${s.id}`}
-                    type="button"
-                    onClick={() => setSceneIdx(i)}
-                    className={`relative shrink-0 w-20 sm:w-24 h-11 sm:h-12 rounded-lg overflow-hidden border transition-all cursor-pointer ${
-                      isActive
-                        ? 'border-gold-400 ring-2 ring-gold-400/50 scale-[1.03]'
-                        : 'border-white/15 opacity-70 hover:opacity-100'
-                    }`}
-                  >
-                    <img
-                      src={s.image}
-                      alt={s.imageAlt}
-                      draggable={false}
-                      loading="lazy"
-                      decoding="async"
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover object-center"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
-                    <span className="absolute bottom-1 left-1.5 right-1 text-left text-[9px] font-semibold text-white truncate">
-                      {lang === 'hindi' ? s.badgeHi : s.badge}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+        <div className="relative z-20 max-w-7xl mx-auto w-full px-4 sm:px-6 pb-3.5">
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {heroSlides.map((s, i) => {
+              const isActive = i === safeSceneIdx;
+              return (
+                <button
+                  key={`thumb-${s.id}`}
+                  type="button"
+                  onClick={() => setSceneIdx(i)}
+                  className={`relative shrink-0 w-20 sm:w-24 h-11 sm:h-12 rounded-lg overflow-hidden border transition-all cursor-pointer ${
+                    isActive
+                      ? 'border-gold-400 ring-2 ring-gold-400/50 scale-[1.03]'
+                      : 'border-white/15 opacity-70 hover:opacity-100'
+                  }`}
+                >
+                  <img
+                    src={s.image}
+                    alt={s.imageAlt}
+                    draggable={false}
+                    loading="lazy"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover object-center"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
+                  <span className="absolute bottom-1 left-1.5 right-1 text-left text-[9px] font-semibold text-white truncate">
+                    {lang === 'hindi' ? s.badgeHi : s.badge}
+                  </span>
+                </button>
+              );
+            })}
           </div>
-        )}
+        </div>
       </section>
 
       {/* Section 1: SmartDukan Pro Overview + Gap + 6 Highlight Cards */}
@@ -906,10 +783,20 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
                 <div className="text-slate-400">{t('Official Support Desk', 'आधिकारिक सपोर्ट डेस्क')}</div>
                 <div className="text-slate-100 font-medium mt-0.5">
                   {lang === 'hindi' ? VERIFIED_DEMO_SHOP.technicianNameHi : VERIFIED_DEMO_SHOP.technicianName}
-                  {storeConfig.bookingWhatsappNumber ? (
-                    <span className="font-mono text-gold-300"> — {storeConfig.bookingWhatsappNumber}</span>
+                  {' — '}
+                  {directWhatsappUrl ? (
+                    <a
+                      href={directWhatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-mono text-gold-300 hover:text-gold-200 underline underline-offset-2"
+                    >
+                      WhatsApp {formatDisplayPhone(whatsappContactNumber)}
+                    </a>
                   ) : (
-                    <span className="text-gold-300"> — {t('Direct Booking Form', 'डायरेक्ट बुकिंग फॉर्म')}</span>
+                    <span className="font-mono text-gold-300">
+                      WhatsApp {formatDisplayPhone(whatsappContactNumber)}
+                    </span>
                   )}
                 </div>
               </div>
@@ -957,8 +844,8 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
               kickerHi="दुकानदार की समस्या का समाधान और बिज़नेस ग्रोथ"
               sectionTitle="How Laxmi Mobile Shop APK Solves Your Problems & Grows Sales"
               sectionTitleHi="ऐप से दुकानदार की समस्या कैसे खत्म होगी और बिज़नेस कैसे बढ़ेगा"
-              ctaLabel={t('10-Day Free Demo Book Karein', '10-दिन फ्री डेमो बुक करें')}
-              onCta={() => openBookingModal('free_trial_demo')}
+              ctaLabel="10-दिन FREE ट्रायल बुक करें (अभी ₹0)"
+              onCta={openBookingModal}
             />
 
           {/* 7 Secret PIN-Locked Owner Control Panel Tabs */}
@@ -1089,52 +976,52 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
         </div>
       </section>
 
-      {/* Section 2: How It Works + Inline Direct Booking / Buy Form */}
+      {/* Section 2: How It Works + Display-Only Plan Info + ₹0 Free Trial Booking Form */}
       <section id="book-app" className="py-16 lg:py-20 border-t border-slate-800/60 bg-navy-950/48 backdrop-blur-[2px]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           <div id="how-it-works" className="lg:col-span-5 space-y-6">
             <div>
               <div className="text-xs font-semibold tracking-wider uppercase text-gold-400">
-                {t('Direct Booking & Purchase', 'सीधी बुकिंग और खरीद')}
+                {t('100% Free Demo Booking · ₹0 Now', '100% FREE डेमो बुकिंग · अभी ₹0')}
               </div>
               <h2 className="mt-2 font-display text-3xl font-semibold text-slate-50 tracking-tight">
                 {t(
-                  'Apni Dukaan Ke Liye App Book Ya Buy Karein',
-                  'अपनी दुकान के लिए ऐप बुक या खरीदें'
+                  'Apni Dukaan Ke Liye FREE Demo APK Book Karein',
+                  'अपनी दुकान का Branded App बुक करें'
                 )}
               </h2>
               <p className="mt-3 text-sm text-slate-400 leading-relaxed">
                 {t(
-                  'Form bharein aur apni Booking ID paayein. Hamari team aapko Demo APK link ya verified UPI payment steps WhatsApp par bhejegi.',
-                  'फॉर्म भरें और अपनी बुकिंग ID प्राप्त करें। हमारी टीम आपको डेमो APK लिंक या UPI पेमेंट स्टेप्स WhatsApp पर भेजेगी।'
+                  'Sirf 4 jankari bharein aur 10-din FREE Demo APK book karein. Is website par koi payment nahi hota.',
+                  'सिर्फ़ 4 जानकारी भरें और 10-दिन का FREE Demo APK बुक करें। इस वेबसाइट पर अभी कोई पेमेंट नहीं होता।'
                 )}
               </p>
             </div>
 
-            <div className="space-y-4">
+            <div className="space-y-3.5">
               {[
                 {
                   step: '01',
-                  title: t('Demo APK / Plan Book Karein', 'डेमो APK / प्लान बुक करें'),
+                  title: t('FREE Trial Form Bharein', 'FREE ट्रायल फॉर्म भरें (₹0)'),
                   desc: t(
-                    'Neeche form mein apni shop details aur WhatsApp number dalein.',
-                    'फॉर्म में अपनी दुकान का नाम और WhatsApp नंबर भरें।'
+                    'Sirf Owner Name, Shop Name, City/Area aur WhatsApp Number bharein.',
+                    'सिर्फ़ मालिक का नाम, दुकान का नाम, शहर/इलाका और WhatsApp नंबर भरें।'
                   ),
                 },
                 {
                   step: '02',
-                  title: t('10-Day Free Trial Chalayein', '10-दिन फ्री ट्रायल चलाएं'),
+                  title: t('10-Day FREE Demo APK Chalayein', '10-दिन FREE Demo APK चलाएं'),
                   desc: t(
                     'Shop Name, Logo, Owner PIN, Theme aur Offers set karke real app use karein.',
-                    'दुकान का नाम, लोगो, PIN, थीम और ऑफर्स सेट करके ऐप का अनुभव लें।'
+                    'दुकान का नाम, लोगो, PIN, थीम और ऑफर्स सेट करके पूरा ऐप इस्तेमाल करें।'
                   ),
                 },
                 {
                   step: '03',
-                  title: t('UPI Payment + WhatsApp Confirm', 'UPI पेमेंट + WhatsApp पुष्टि'),
+                  title: t('Soft-Lock Par APK Ke Andar Se Unlock', 'ट्रायल के बाद APK में 1 बार अनलॉक'),
                   desc: t(
-                    'Pasand aane par plan chunein, UPI se pay karein aur admin verification ke baad continue karein.',
-                    'पसंद आने पर प्लान चुनें, UPI से भुगतान करें और एडमिन सत्यापन के बाद जारी रखें।'
+                    'Trial khatam hone par APK mein Soft-Lock lagega — tabhi 1 baar seedhe APK ke andar se unlock karein.',
+                    'जब 10-दिन ट्रायल खत्म होगा और Soft-Lock लगेगा, तब सिर्फ़ 1 बार सीधे APK के अंदर से अनलॉक कर सकते हैं।'
                   ),
                 },
               ].map((s) => (
@@ -1150,27 +1037,48 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
               ))}
             </div>
 
-            {storeConfig.pricingDisplayNote && (
-              <div className="rounded-xl border border-gold-500/35 bg-gold-500/10 px-4 py-3 text-sm text-gold-200">
-                <span className="font-semibold">{t('Plan Info:', 'प्लान जानकारी:')} </span>
-                {storeConfig.pricingDisplayNote}
+            {/* Display-Only Pricing Plans (NO payment button, NO UPI, NO QR) */}
+            <div className="space-y-3 pt-1">
+              <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                {t('Future Plan Information (Display Only)', 'प्लान जानकारी (सिर्फ़ देखने के लिए)')}
               </div>
-            )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="rounded-xl border border-slate-700/90 bg-obsidian/80 p-4 space-y-1">
+                  <div className="text-[11px] font-medium text-slate-400">
+                    {t('Monthly Plan', 'मासिक प्लान')}
+                  </div>
+                  <div className="font-display text-2xl font-bold text-white tracking-tight">
+                    ₹499 <span className="text-sm font-normal text-slate-400">/ month</span>
+                  </div>
+                </div>
+                <div className="rounded-xl border border-gold-500/45 bg-gold-500/10 p-4 space-y-1">
+                  <div className="text-[11px] font-semibold text-gold-300">
+                    {t('6-Month Value Plan', '6-महीने वैल्यू प्लान')}
+                  </div>
+                  <div className="font-display text-2xl font-bold text-gold-200 tracking-tight">
+                    ₹2,499 <span className="text-sm font-normal text-gold-300/80">/ 6 months</span>
+                  </div>
+                </div>
+              </div>
+              <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/35 px-4 py-3 text-xs sm:text-sm text-emerald-100 leading-relaxed">
+                अभी कोई पेमेंट नहीं करना है! यह सिर्फ़ जानकारी के लिए है। 10-दिन का FREE Demo APK इस्तेमाल करें। जब ट्रायल खत्म होगा और ऐप में Soft-Lock लगेगा, तब आप सिर्फ़ 1 बार सीधे APK के अंदर से पेमेंट करके अनलॉक कर सकते हैं।
+              </div>
+            </div>
           </div>
 
           <div className="lg:col-span-7 bg-navy-950 border border-slate-800/90 rounded-2xl p-6 sm:p-8 shadow-xl">
             <div className="mb-5 pb-4 border-b border-slate-800/80">
               <h3 className="font-display text-xl font-semibold text-slate-50">
-                {t('Mobile Shop App Booking Form', 'मोबाइल शॉप ऐप बुकिंग फॉर्म')}
+                {t('10-Day FREE Trial Booking Form (₹0)', '10-दिन FREE ट्रायल बुकिंग फॉर्म (अभी ₹0)')}
               </h3>
               <p className="mt-1 text-xs text-slate-400">
                 {t(
-                  'Submit hote hi instant Booking Reference ID milegi.',
-                  'सबमिट करते ही तुरंत बुकिंग संदर्भ ID मिलेगी।'
+                  'Submit hote hi instant Booking Reference ID milegi. Koi payment nahi.',
+                  'सबमिट करते ही तुरंत बुकिंग संदर्भ ID मिलेगी। अभी कोई पेमेंट नहीं।'
                 )}
               </p>
             </div>
-            <BookingForm defaultType="free_trial_demo" storeConfig={storeConfig} />
+            <BookingForm storeConfig={storeConfig} />
           </div>
         </div>
       </section>
@@ -1300,11 +1208,22 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={() => openBookingModal('free_trial_demo')}
+              onClick={openBookingModal}
               className="px-4 py-2 text-xs font-semibold rounded-lg bg-[#f0932b] text-slate-950 hover:bg-[#f6a648] transition-colors cursor-pointer"
             >
-              {t('Book Free Demo', 'फ्री डेमो बुक करें')}
+              10-दिन FREE ट्रायल बुक करें (अभी ₹0)
             </button>
+            {directWhatsappUrl && (
+              <a
+                href={directWhatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border border-emerald-500/50 text-emerald-300 hover:bg-emerald-500/10 transition-colors"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>WhatsApp {formatDisplayPhone(whatsappContactNumber)}</span>
+              </a>
+            )}
             <button
               type="button"
               onClick={onOpenAdminLogin}
@@ -1317,19 +1236,19 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
         </div>
       </footer>
 
-      {/* Quick Booking / Buy Modal */}
+      {/* Quick ₹0 Free Trial Booking Modal */}
       {bookModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-obsidian/85 backdrop-blur-sm p-4 overflow-y-auto">
           <div className="w-full max-w-xl bg-navy-950 border border-slate-700/90 rounded-2xl p-6 my-auto shadow-2xl">
             <div className="flex items-start justify-between gap-4 pb-4 mb-5 border-b border-slate-800">
               <div>
                 <h3 className="font-display text-xl font-semibold text-slate-50">
-                  {t('Mobile Shop App Book / Buy Karein', 'मोबाइल शॉप ऐप बुक / खरीदें')}
+                  10-दिन FREE ट्रायल बुक करें (अभी ₹0)
                 </h3>
                 <p className="mt-1 text-xs text-slate-400">
                   {t(
-                    '10-day free trial APK link ya subscription details paayein.',
-                    '10-दिन फ्री ट्रायल APK लिंक या सब्सक्रिप्शन जानकारी प्राप्त करें।'
+                    '100% Free — sirf 4 jankari bharein, koi payment nahi liya jata.',
+                    '100% FREE — सिर्फ़ 4 जानकारी भरें, अभी कोई पेमेंट नहीं लिया जाता।'
                   )}
                 </p>
               </div>
@@ -1343,7 +1262,6 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
               </button>
             </div>
             <BookingForm
-              defaultType={bookModalType}
               storeConfig={storeConfig}
               onSuccessClose={() => setBookModalOpen(false)}
             />

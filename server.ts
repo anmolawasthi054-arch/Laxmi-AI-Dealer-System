@@ -239,11 +239,11 @@ interface StoredStoreConfig {
 }
 
 const DEFAULT_STORE_CONFIG: StoredStoreConfig = {
-  bookingWhatsappNumber: '',
+  bookingWhatsappNumber: '917310208896',
   heroVideoUrl: '',
-  pricingDisplayNote: 'Monthly ₹499 · 6-Monthly ₹2,499 · Add-On Book ₹299 · 10-Day Free Trial',
+  pricingDisplayNote: '₹499 / month · ₹2,499 / 6 months (सिर्फ़ जानकारी के लिए — अभी ₹0)',
   trialDays: 10,
-  supportNote: 'Official Support Desk · Manual UPI Verification',
+  supportNote: '10-Day Free Demo Trial · ₹0 Now',
 };
 
 function ensureDataDir() {
@@ -272,7 +272,8 @@ function readStoreConfig(): StoredStoreConfig {
     if (!fs.existsSync(STORE_CONFIG_FILE)) return { ...DEFAULT_STORE_CONFIG };
     const parsed = JSON.parse(fs.readFileSync(STORE_CONFIG_FILE, 'utf-8')) as Partial<StoredStoreConfig>;
     return {
-      bookingWhatsappNumber: sanitizeText(parsed.bookingWhatsappNumber, 25),
+      bookingWhatsappNumber:
+        sanitizeText(parsed.bookingWhatsappNumber, 25) || DEFAULT_STORE_CONFIG.bookingWhatsappNumber,
       heroVideoUrl:
         typeof parsed.heroVideoUrl === 'string' && parsed.heroVideoUrl.startsWith('https://')
           ? parsed.heroVideoUrl.slice(0, 500)

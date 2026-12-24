@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { APP_FEATURE_SLIDES } from '../lib/showcaseData';
+import { AI_NEXUS_DARK_BG, APP_FEATURE_SLIDES } from '../lib/showcaseData';
+import { shouldMountSlide } from '../lib/useSwipeSlide';
 
 const MOVIE_SCENES = [
   ...APP_FEATURE_SLIDES.map((s, idx) => ({
@@ -9,7 +10,7 @@ const MOVIE_SCENES = [
   })),
   {
     id: 'movie_nexus',
-    src: '/src/assets/images/laxmi_ai_nexus_dark_1797943064779.jpg',
+    src: AI_NEXUS_DARK_BG,
     anim: 'animate-movie-3d-a',
   },
 ];
@@ -52,11 +53,31 @@ export function CinemaProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!playing || heroVideoUrl) return;
-    const timer = window.setInterval(() => {
-      setSceneIdx((prev) => (prev + 1) % MOVIE_SCENES.length);
-    }, 7500);
-    return () => window.clearInterval(timer);
-  }, [playing, heroVideoUrl]);
+    let timer: number | undefined;
+
+    const schedule = () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (!document.hidden) {
+          setSceneIdx((prev) => (prev + 1) % MOVIE_SCENES.length);
+        } else {
+          schedule();
+        }
+      }, 7500);
+    };
+
+    const handleVisibility = () => {
+      if (!document.hidden) schedule();
+    };
+
+    schedule();
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [playing, heroVideoUrl, sceneIdx]);
 
   const togglePlaying = () => setPlaying((p) => !p);
 
@@ -90,11 +111,24 @@ function CinemaBackdrop3D() {
     if (!ctx) return;
 
     let rafId = 0;
-    let width = (canvas.width = window.innerWidth);
-    let height = (canvas.height = window.innerHeight);
+    let isVisible = !document.hidden;
+    let cssW = window.innerWidth;
+    let cssH = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, cssW < 768 ? 1 : 1.5);
 
-    const isMobile = width < 768;
-    const count = isMobile ? 36 : 64;
+    const resizeCanvas = () => {
+      cssW = window.innerWidth;
+      cssH = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, cssW < 768 ? 1 : 1.5);
+      canvas.width = Math.max(1, Math.floor(cssW * dpr));
+      canvas.height = Math.max(1, Math.floor(cssH * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    resizeCanvas();
+
+    const isMobile = cssW < 768;
+    const count = isMobile ? 22 : 52;
 
     interface Star3D {
       x: number;
@@ -106,45 +140,38 @@ function CinemaBackdrop3D() {
     }
 
     const createStar = (randomZ = true): Star3D => ({
-      x: (Math.random() - 0.5) * width * 1.4,
-      y: (Math.random() - 0.5) * height * 1.4,
+      x: (Math.random() - 0.5) * cssW * 1.4,
+      y: (Math.random() - 0.5) * cssH * 1.4,
       z: randomZ ? Math.random() * 900 + 80 : 980,
-      speed: 0.65 + Math.random() * 1.35,
+      speed: 0.65 + Math.random() * 1.25,
       size: 0.9 + Math.random() * 1.8,
       hue: Math.random() > 0.28 ? '240, 185, 75' : '52, 211, 153',
     });
 
     const stars: Star3D[] = Array.from({ length: count }, () => createStar(true));
 
-    const handleResize = () => {
-      if (!canvas) return;
-      width = canvas.width = window.innerWidth;
-      height = canvas.height = window.innerHeight;
-    };
-    window.addEventListener('resize', handleResize);
-
     const drawFrame = () => {
-      ctx.clearRect(0, 0, width, height);
-      const cx = width / 2;
-      const cy = height / 2;
+      ctx.clearRect(0, 0, cssW, cssH);
+      const cx = cssW / 2;
+      const cy = cssH / 2;
       const focal = 420;
 
       for (const s of stars) {
-        if (playing) {
+        if (playing && isVisible) {
           s.z -= s.speed;
           if (s.z <= 24) {
-            s.x = (Math.random() - 0.5) * width * 1.4;
-            s.y = (Math.random() - 0.5) * height * 1.4;
+            s.x = (Math.random() - 0.5) * cssW * 1.4;
+            s.y = (Math.random() - 0.5) * cssH * 1.4;
             s.z = 960;
           }
         }
         const scale = focal / s.z;
         const sx = cx + s.x * scale;
         const sy = cy + s.y * scale;
-        if (sx < -20 || sx > width + 20 || sy < -20 || sy > height + 20) continue;
+        if (sx < -20 || sx > cssW + 20 || sy < -20 || sy > cssH + 20) continue;
 
-        const alpha = Math.min(0.68, Math.max(0.06, (1 - s.z / 1000) * 0.72));
-        const radius = Math.min(4.2, s.size * scale * 1.25);
+        const alpha = Math.min(0.65, Math.max(0.06, (1 - s.z / 1000) * 0.7));
+        const radius = Math.min(4.0, s.size * scale * 1.25);
 
         ctx.beginPath();
         ctx.arc(sx, sy, radius, 0, Math.PI * 2);
@@ -152,15 +179,29 @@ function CinemaBackdrop3D() {
         ctx.fill();
       }
 
-      if (playing) {
+      if (playing && isVisible) {
         rafId = window.requestAnimationFrame(drawFrame);
       }
     };
 
+    const handleVisibility = () => {
+      isVisible = !document.hidden;
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (isVisible && playing) {
+        rafId = window.requestAnimationFrame(drawFrame);
+      }
+    };
+
+    window.addEventListener('resize', resizeCanvas);
+    document.addEventListener('visibilitychange', handleVisibility);
     drawFrame();
 
     return () => {
-      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('resize', resizeCanvas);
+      document.removeEventListener('visibilitychange', handleVisibility);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, [playing]);
@@ -170,7 +211,7 @@ function CinemaBackdrop3D() {
       aria-hidden="true"
       className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[#040814] print:hidden"
     >
-      {/* Persistent 3D Movie-Camera Crossfading Scenes OR Admin-Configured MP4 Video */}
+      {/* Persistent Movie-Camera Crossfading Scenes OR Admin-Configured MP4 Video */}
       {heroVideoUrl ? (
         <video
           ref={videoRef}
@@ -180,35 +221,39 @@ function CinemaBackdrop3D() {
           muted
           loop
           playsInline
-          className="absolute inset-0 w-full h-full object-cover object-center opacity-35"
+          className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center opacity-35"
         />
       ) : (
         MOVIE_SCENES.map((scene, idx) => {
+          if (!shouldMountSlide(idx, sceneIdx, MOVIE_SCENES.length)) return null;
           const isActive = idx === sceneIdx;
           return (
             <img
               key={scene.id}
               src={scene.src}
               alt=""
+              draggable={false}
+              decoding="async"
+              loading={isActive ? 'eager' : 'lazy'}
               referrerPolicy="no-referrer"
-          className={`absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-1000 select-none ${
-            isActive ? 'opacity-48 sm:opacity-54' : 'opacity-0'
-          } ${isActive && playing ? scene.anim : ''}`}
-        />
-      );
-    })
-  )}
+              className={`pointer-events-none absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-700 select-none ${
+                isActive ? 'opacity-45 sm:opacity-50' : 'opacity-0'
+              } ${isActive && playing ? scene.anim : ''}`}
+            />
+          );
+        })
+      )}
 
-  {/* 3D Depth Golden & Emerald Bokeh Particle Field */}
-  <canvas ref={canvasRef} className="absolute inset-0 w-full h-full opacity-90" />
+      {/* 3D Depth Golden & Emerald Bokeh Particle Field */}
+      <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 w-full h-full opacity-90" />
 
-  {/* Subtle Diagonal Golden Cinema Light Flare */}
-  {playing && (
-    <div className="absolute -inset-y-1/4 -left-1/3 w-1/2 bg-gradient-to-r from-transparent via-amber-400/18 to-transparent animate-light-sweep" />
-  )}
+      {/* Subtle Diagonal Golden Cinema Light Flare */}
+      {playing && (
+        <div className="pointer-events-none absolute -inset-y-1/4 -left-1/3 w-1/2 bg-gradient-to-r from-transparent via-amber-400/18 to-transparent animate-light-sweep" />
+      )}
 
-  {/* Balanced Dark-Navy Theater Scrim — keeps 3D movie motion visible while preserving readability */}
-  <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(14,28,54,0.28)_0%,rgba(4,9,20,0.68)_65%,rgba(3,7,18,0.82)_100%)]" />
-</div>
+      {/* Balanced Dark-Navy Theater Scrim — keeps motion visible while preserving readability */}
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(14,28,54,0.28)_0%,rgba(4,9,20,0.68)_65%,rgba(3,7,18,0.82)_100%)]" />
+    </div>
   );
 }

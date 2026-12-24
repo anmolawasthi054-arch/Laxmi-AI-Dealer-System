@@ -12,9 +12,11 @@ import {
   Zap,
   ArrowUpRight,
   Filter,
+  AlertTriangle,
 } from 'lucide-react';
 import type { AgentRole, DealerDataset, LeadRecord, NavSection } from '../types';
 import { useLanguage } from '../lib/i18n';
+import { DAILY_OUTBOUND_CAP, countOutboundDraftsToday } from '../lib/acquisitionPipeline';
 
 export interface HubBatchFilter {
   state: string;
@@ -48,6 +50,7 @@ const DEFAULT_STATES = [
   'Delhi',
   'Maharashtra',
   'Rajasthan',
+  'Karnataka',
   'Gujarat',
   'Haryana',
 ];
@@ -106,9 +109,15 @@ export function AiDealerCommandBoard({
   const [stateFilter, setStateFilter] = useState('all');
   const [cityFilter, setCityFilter] = useState('all');
   const [hubTagFilter, setHubTagFilter] = useState('all');
+  const [emptyBatchGuard, setEmptyBatchGuard] = useState(false);
 
-  const productName = data.productSettings.productName?.trim() || 'Mobile Shop APK';
+  const productName = data.productSettings.productName?.trim() || 'Laxmi Mobile Shop APK';
   const activeApk = data.demoApks.find((a) => a.isActive) ?? data.demoApks[0];
+  const hasHttpsApk = Boolean(activeApk?.downloadUrl && /^https:\/\//i.test(activeApk.downloadUrl.trim()));
+  const outboundToday = useMemo(
+    () => countOutboundDraftsToday(data.conversations),
+    [data.conversations]
+  );
 
   const availableStates = useMemo(() => {
     const found = new Set<string>(DEFAULT_STATES);
@@ -240,15 +249,17 @@ export function AiDealerCommandBoard({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium shrink-0">
-          <span className="inline-flex items-center gap-1 text-emerald-300">
+        <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium shrink-0">
+          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-950/50 text-emerald-200 px-2.5 py-1">
             <Lock className="w-3.5 h-3.5" />
-            {t('APK Lock Untouched', 'APK लॉक सुरक्षित')}
+            {t('APK Lock Safe', 'APK लॉक सुरक्षित')}
           </span>
-          <span className="text-slate-600">·</span>
-          <span className="inline-flex items-center gap-1 text-gold-300">
+          <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-950/50 text-amber-200 px-2.5 py-1">
             <ShieldCheck className="w-3.5 h-3.5" />
             {t('Manual UTR Gate', 'मैनुअल UTR गेट')}
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full border border-sky-500/40 bg-sky-950/50 text-sky-200 px-2.5 py-1 font-mono tabular-nums">
+            {t(`Daily Cap: ${outboundToday}/${DAILY_OUTBOUND_CAP}`, `दैनिक सीमा: ${outboundToday}/${DAILY_OUTBOUND_CAP}`)}
           </span>
         </div>
       </div>
@@ -292,7 +303,7 @@ export function AiDealerCommandBoard({
                   {t('Market & Hub Research', 'मार्केट और हब रिसर्च')}
                 </span>
                 <span className="text-[11px] font-mono text-slate-400">
-                  {clusterMetrics.hubCoveredCount} {t('cities', 'शहर')}
+                  {clusterMetrics.hubCoveredCount} {t('Cities', 'शहर')}
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 leading-relaxed">
@@ -381,7 +392,7 @@ export function AiDealerCommandBoard({
                   {t('Lead & Scoring', 'लीड और स्कोरिंग')}
                 </span>
                 <span className="text-[11px] font-mono text-emerald-300">
-                  {clusterMetrics.uniquePhones} {t('unique', 'यूनिक')}
+                  {clusterMetrics.uniquePhones} {t('Unique', 'यूनिक')}
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 leading-relaxed">
@@ -393,19 +404,19 @@ export function AiDealerCommandBoard({
               <div className="grid grid-cols-4 gap-1 text-center pt-1 font-mono text-[10px]">
                 <div className="rounded bg-obsidian border border-slate-800 py-1">
                   <div className="text-slate-100 font-semibold">{clusterMetrics.statusNew}</div>
-                  <div className="text-slate-500">New</div>
+                  <div className="text-slate-400">{t('New', 'नई')}</div>
                 </div>
                 <div className="rounded bg-obsidian border border-slate-800 py-1">
                   <div className="text-gold-300 font-semibold">{clusterMetrics.statusQual}</div>
-                  <div className="text-slate-500">Qual</div>
+                  <div className="text-slate-400">{t('Qual', 'योग्य')}</div>
                 </div>
                 <div className="rounded bg-obsidian border border-slate-800 py-1">
                   <div className="text-sky-300 font-semibold">{clusterMetrics.statusDemo}</div>
-                  <div className="text-slate-500">Demo</div>
+                  <div className="text-slate-400">{t('Demo', 'डेमो')}</div>
                 </div>
                 <div className="rounded bg-obsidian border border-slate-800 py-1">
                   <div className="text-emerald-300 font-semibold">{clusterMetrics.statusConverted}</div>
-                  <div className="text-slate-500">Paid</div>
+                  <div className="text-slate-400">{t('Paid', 'पेड')}</div>
                 </div>
               </div>
             </div>
@@ -438,7 +449,7 @@ export function AiDealerCommandBoard({
                   {t('Marketing & Reels', 'मार्केटिंग और रील्स')}
                 </span>
                 <span className="text-[11px] font-mono text-amber-300">
-                  {clusterMetrics.reelDrafts} {t('reels', 'रील्स')}
+                  {clusterMetrics.reelDrafts} {t('Reels', 'रील्स')}
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 leading-relaxed">
@@ -481,10 +492,36 @@ export function AiDealerCommandBoard({
                   <Handshake className="w-4 h-4 text-gold-400" />
                   {t('Sales & Demo', 'सेल्स और डेमो')}
                 </span>
-                <span className="text-[11px] font-mono text-emerald-300">
-                  {activeApk ? `v${activeApk.version}` : t('APK Unset', 'APK सेट करें')}
-                </span>
+                {hasHttpsApk ? (
+                  <span className="text-[11px] font-mono text-emerald-300">
+                    v{activeApk.version}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border border-rose-500/50 bg-rose-950/70 text-rose-200">
+                    <AlertTriangle className="w-3 h-3 text-rose-400" />
+                    {t('HTTPS APK Missing', 'HTTPS APK लिंक बाकी')}
+                  </span>
+                )}
               </div>
+              {!hasHttpsApk && (
+                <div className="rounded-lg border border-amber-500/40 bg-amber-950/40 px-2.5 py-2 text-[11px] text-amber-100 flex items-center justify-between gap-2">
+                  <span>
+                    {t(
+                      'Warning: HTTPS Demo APK link set nahi hai.',
+                      'चेतावनी: HTTPS डेमो APK लिंक अभी सेट नहीं है।'
+                    )}
+                  </span>
+                  {onNavigate && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('demo_apk')}
+                      className="font-semibold text-amber-300 hover:text-amber-100 underline shrink-0 cursor-pointer"
+                    >
+                      {t('Set APK', 'APK जोड़ें')}
+                    </button>
+                  )}
+                </div>
+              )}
               <p className="text-[11px] text-slate-400 leading-relaxed">
                 {t(
                   'Feature-mapped pitches & 10-Day Free Trial APK link distribution.',
@@ -529,7 +566,7 @@ export function AiDealerCommandBoard({
                   {t('Trial, UPI & Support', 'ट्रायल, UPI और सपोर्ट')}
                 </span>
                 <span className="text-[11px] font-mono text-rose-300">
-                  {clusterMetrics.activeTrials} {t('active', 'एक्टिव')}
+                  {clusterMetrics.activeTrials} {t('Active', 'सक्रिय')}
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 leading-relaxed">
@@ -595,8 +632,8 @@ export function AiDealerCommandBoard({
             <span>{t('Hub Filter & One-Click Batch Run', 'हब फ़िल्टर और वन-क्लिक बैच रन')}</span>
           </div>
           <span className="text-[11px] font-mono text-slate-400">
-            {matchedLeads.length} {t('leads match', 'लीड मिली')} · {clusterMetrics.unscoredMatched}{' '}
-            {t('unscored', 'बिना स्कोर')}
+            {matchedLeads.length} {t('Leads Match', 'लीड मिली')} · {clusterMetrics.unscoredMatched}{' '}
+            {t('Unscored', 'बिना स्कोर')}
           </span>
         </div>
 
@@ -645,14 +682,19 @@ export function AiDealerCommandBoard({
           <button
             type="button"
             disabled={runningBatch}
-            onClick={() =>
+            onClick={() => {
+              if (matchedLeads.length === 0 && expiringTrialCount === 0) {
+                setEmptyBatchGuard(true);
+                return;
+              }
+              setEmptyBatchGuard(false);
               onRunBatch({
                 state: stateFilter === 'all' ? '' : stateFilter,
                 city: cityFilter === 'all' ? '' : cityFilter,
                 hubTag: hubTagFilter === 'all' ? '' : hubLabel,
                 matchedLeads,
-              })
-            }
+              });
+            }}
             className="inline-flex items-center justify-center gap-2 rounded-lg bg-gold-500 hover:bg-gold-400 text-navy-950 font-semibold text-xs px-4 py-2.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
           >
             <Zap className="w-4 h-4" />
@@ -663,6 +705,28 @@ export function AiDealerCommandBoard({
             </span>
           </button>
         </div>
+
+        {(emptyBatchGuard || (data.leads.length === 0 && expiringTrialCount === 0)) && (
+          <div className="rounded-xl border border-amber-500/45 bg-amber-950/35 px-4 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+            <span className="inline-flex items-start gap-2 text-xs text-amber-100">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              {t(
+                'Pehle CRM mein kam se kam 1 asli dukan ki CSV dalein',
+                'पहले CRM में कम से कम 1 असली दुकान की CSV डालें'
+              )}
+            </span>
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate('leads')}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold text-xs px-3 py-1.5 shrink-0 cursor-pointer whitespace-nowrap"
+              >
+                <span>{t('CRM Mein CSV Import Karein', 'CRM में CSV इम्पोर्ट करें')}</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
 
         <p className="text-[11px] text-slate-400">
           {t(

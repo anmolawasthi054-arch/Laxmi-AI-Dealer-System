@@ -60,8 +60,8 @@ export function ActivityLogsView({ data }: { data: DealerDataset }) {
         <EmptyState
           title={t('Koi activity log nahi mila', 'कोई एक्टिविटी लॉग नहीं मिला')}
           description={t(
-            'Sarathi AI ka har zaroori kaam yahan hamesha ke liye record hota hai.',
-            'सारथी AI का हर ज़रूरी काम यहाँ हमेशा के लिए रिकॉर्ड होता है।'
+            'Laxmi AI Dealer ka har zaroori kaam yahan hamesha ke liye record hota hai.',
+            'लक्ष्मी AI डीलर का हर ज़रूरी काम यहाँ हमेशा के लिए रिकॉर्ड होता है।'
           )}
         />
       ) : (

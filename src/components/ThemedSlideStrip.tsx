@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { FeatureSlideItem } from '../lib/showcaseData';
 import { useLanguage } from '../lib/i18n';
+import { shouldMountSlide, useSwipeSlide } from '../lib/useSwipeSlide';
 
 interface ThemedSlideStripProps {
   slides: FeatureSlideItem[];
@@ -38,35 +39,20 @@ export function ThemedSlideStrip({
   const { lang, t } = useLanguage();
   const [idx, setIdx] = useState(0);
   const [playing, setPlaying] = useState(true);
-  const touchStartX = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (!playing || slides.length <= 1) return;
-    const timer = window.setInterval(() => {
-      setIdx((prev) => (prev + 1) % slides.length);
-    }, 6200);
-    return () => window.clearInterval(timer);
-  }, [playing, slides.length]);
 
   const safeIdx = idx % slides.length;
   const active = slides[safeIdx] ?? slides[0];
 
+  const { swipeHandlers } = useSwipeSlide({
+    length: slides.length,
+    activeIdx: safeIdx,
+    playing,
+    intervalMs: 6200,
+    onChange: setIdx,
+  });
+
   const prev = () => setIdx((i) => (i - 1 + slides.length) % slides.length);
   const next = () => setIdx((i) => (i + 1) % slides.length);
-
-  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    touchStartX.current = e.touches[0]?.clientX ?? null;
-  };
-  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (touchStartX.current === null) return;
-    const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
-    const delta = endX - touchStartX.current;
-    touchStartX.current = null;
-    if (Math.abs(delta) > 45) {
-      if (delta < 0) next();
-      else prev();
-    }
-  };
 
   const accentStyles =
     accent === 'emerald'
@@ -104,21 +90,24 @@ export function ThemedSlideStrip({
         </span>
       </div>
 
-      {/* Standalone Bright 3D Movie-Style Visual Slide */}
+      {/* Standalone Bright Movie-Style Visual Slide — Android & Desktop identical */}
       <div
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-        className={`perspective-stage relative overflow-hidden touch-pan-y rounded-2xl border ${accentStyles.border} bg-[#050c1a] min-h-[340px] sm:min-h-[420px] lg:min-h-[460px] shadow-2xl flex flex-col justify-between`}
+        {...swipeHandlers}
+        className={`perspective-stage relative overflow-hidden touch-pan-y select-none rounded-2xl border ${accentStyles.border} bg-[#050c1a] min-h-[300px] sm:min-h-[350px] lg:min-h-[400px] shadow-2xl flex flex-col justify-between`}
       >
         {slides.map((slide, i) => {
+          if (!shouldMountSlide(i, safeIdx, slides.length)) return null;
           const isActive = i === safeIdx;
           return (
             <img
               key={slide.id}
               src={slide.image}
               alt={slide.imageAlt}
+              draggable={false}
+              decoding="async"
+              loading={isActive ? 'eager' : 'lazy'}
               referrerPolicy="no-referrer"
-              className={`absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-900 select-none ${
+              className={`pointer-events-none absolute inset-0 w-full h-full object-cover object-[center_22%] transition-opacity duration-700 select-none ${
                 isActive ? 'opacity-100' : 'opacity-0'
               } ${isActive && playing ? slide.kbClass : ''}`}
             />
@@ -128,15 +117,15 @@ export function ThemedSlideStrip({
         {/* Light cinematic scrim so photos stay vivid and readable */}
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-r from-[#040914]/82 via-[#071124]/40 to-transparent"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#040914]/82 via-[#071124]/40 to-transparent"
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-t from-[#040914]/92 via-transparent to-[#040914]/35"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#040914]/92 via-transparent to-[#040914]/35"
         />
 
         {/* Top Badges */}
-        <div className="relative z-10 p-5 sm:p-7 flex flex-wrap items-center justify-between gap-2">
+        <div className="relative z-10 p-4 sm:p-6 flex flex-wrap items-center justify-between gap-2">
           <span
             className={`inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider uppercase rounded-full px-3 py-1 backdrop-blur-sm border ${accentStyles.badge}`}
           >
@@ -148,9 +137,9 @@ export function ThemedSlideStrip({
         </div>
 
         {/* Bottom Headline + 3 Short Glass Pills + Controls */}
-        <div className="relative z-10 p-5 sm:p-8 space-y-4">
-          <div key={active.id} className="animate-card-3d-enter space-y-3 max-w-3xl">
-            <h4 className="font-display text-2xl sm:text-4xl font-semibold text-white tracking-tight leading-[1.1] drop-shadow-[0_2px_14px_rgba(0,0,0,0.75)]">
+        <div className="relative z-10 p-4 sm:p-6 space-y-3">
+          <div key={active.id} className="animate-card-3d-enter space-y-2.5 max-w-3xl">
+            <h4 className="font-display text-xl sm:text-3xl lg:text-4xl font-semibold text-white tracking-tight leading-[1.1] drop-shadow-[0_2px_14px_rgba(0,0,0,0.75)]">
               {lang === 'hindi' ? active.titleHi : active.title}
             </h4>
 
@@ -186,9 +175,35 @@ export function ThemedSlideStrip({
             )}
           </div>
 
+          {/* Active slide progress bar + swipe cue on Android */}
+          <div className="flex items-center gap-1.5">
+            {slides.map((s, i) => {
+              const isActive = i === safeIdx;
+              return (
+                <button
+                  key={`${id ?? accent}-bar-${s.id}`}
+                  type="button"
+                  aria-label={`Slide ${i + 1}`}
+                  onClick={() => setIdx(i)}
+                  className="h-1 flex-1 rounded-full bg-white/25 overflow-hidden cursor-pointer"
+                >
+                  <div
+                    key={`${s.id}-${isActive && playing ? 'run' : 'idle'}-${safeIdx}`}
+                    className={`h-full ${accentStyles.bar} ${
+                      isActive ? (playing ? 'w-full animate-scene-progress' : 'w-full') : 'w-0'
+                    }`}
+                  />
+                </button>
+              );
+            })}
+            <span className="sm:hidden text-[10px] font-medium text-slate-300 whitespace-nowrap pl-1">
+              {t('Swipe ↔', 'स्वाइप ↔')}
+            </span>
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            {/* Progress + Mini Thumbnails */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+            {/* Mini Thumbnails */}
+            <div className="flex items-center gap-2 overflow-x-auto pb-0.5 max-w-[62%] sm:max-w-none">
               {slides.map((s, i) => {
                 const isActive = i === safeIdx;
                 return (
@@ -196,13 +211,16 @@ export function ThemedSlideStrip({
                     key={`${id ?? accent}-thumb-${s.id}`}
                     type="button"
                     onClick={() => setIdx(i)}
-                    className={`relative shrink-0 w-16 sm:w-20 h-10 sm:h-11 rounded-md overflow-hidden border transition-all cursor-pointer ${
+                    className={`relative shrink-0 w-14 sm:w-20 h-9 sm:h-11 rounded-md overflow-hidden border transition-all cursor-pointer ${
                       isActive ? accentStyles.ring : 'border-white/20 opacity-65 hover:opacity-100'
                     }`}
                   >
                     <img
                       src={s.image}
                       alt={s.imageAlt}
+                      draggable={false}
+                      loading="lazy"
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover object-center"
                     />
@@ -211,13 +229,13 @@ export function ThemedSlideStrip({
               })}
             </div>
 
-            {/* Arrows & Play/Pause */}
+            {/* Arrows & Play/Pause (40px touch-friendly targets for Android) */}
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={prev}
                 aria-label={t('Pichhla slide', 'पिछला स्लाइड')}
-                className="p-2 rounded-full bg-black/55 hover:bg-black/80 border border-white/20 text-white cursor-pointer"
+                className="w-10 h-10 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-full bg-black/60 hover:bg-black/85 active:scale-95 border border-white/25 text-white cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -225,7 +243,7 @@ export function ThemedSlideStrip({
                 type="button"
                 onClick={() => setPlaying((p) => !p)}
                 aria-label={playing ? t('Pause', 'रोकें') : t('Play', 'चलाएं')}
-                className="p-2 rounded-full bg-black/55 hover:bg-black/80 border border-white/20 text-white cursor-pointer"
+                className="w-10 h-10 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-full bg-black/60 hover:bg-black/85 active:scale-95 border border-white/25 text-white cursor-pointer"
               >
                 {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
               </button>
@@ -233,7 +251,7 @@ export function ThemedSlideStrip({
                 type="button"
                 onClick={next}
                 aria-label={t('Agla slide', 'अगला स्लाइड')}
-                className="p-2 rounded-full bg-black/55 hover:bg-black/80 border border-white/20 text-white cursor-pointer"
+                className="w-10 h-10 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-full bg-black/60 hover:bg-black/85 active:scale-95 border border-white/25 text-white cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>

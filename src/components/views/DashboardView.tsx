@@ -15,6 +15,7 @@ import { useLanguage } from '../../lib/i18n';
 import { SafetyStatusStrip } from '../ui/LaxmiEmblem';
 import { FeatureSlideShowcase } from '../FeatureSlideShowcase';
 import { StatusText, btnSecondaryClass, btnPrimaryClass } from '../ui/Shared';
+import { AI_NEXUS_DARK_BG } from '../../lib/showcaseData';
 
 interface DashboardViewProps {
   data: DealerDataset;
@@ -193,8 +194,9 @@ export function DashboardView({ data, loading, onRefresh, onNavigate }: Dashboar
           className="pointer-events-none absolute right-0 top-0 bottom-0 w-full lg:w-1/2 opacity-40 lg:opacity-65"
         >
           <img
-            src="/src/assets/images/laxmi_ai_nexus_dark_1797943064779.jpg"
+            src={AI_NEXUS_DARK_BG}
             alt=""
+            draggable={false}
             referrerPolicy="no-referrer"
             className="w-full h-full object-cover object-center select-none"
             style={{
@@ -212,12 +214,12 @@ export function DashboardView({ data, loading, onRefresh, onNavigate }: Dashboar
           <div className="max-w-2xl space-y-3">
             <SafetyStatusStrip compact />
             <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-slate-50 text-balance">
-              {t('Sarathi AI Command Center', 'सारथी AI कमांड सेंटर')}
+              {t('Laxmi AI Dealer Command Center', 'लक्ष्मी AI डीलर कमांड सेंटर')}
             </h1>
             <p className="text-sm text-slate-300 leading-relaxed max-w-xl">
               {t(
-                `${data.productSettings.productName || 'SmartDukan Pro'} ka live sales data seedha Cloud Firestore se. Revenue mein sirf admin-verified UPI payments count hote hain.`,
-                `${data.productSettings.productName || 'स्मार्टदुकान प्रो'} का लाइव सेल्स डेटा सीधे Cloud Firestore से। आय में केवल एडमिन द्वारा सत्यापित UPI भुगतान शामिल होते हैं।`
+                `${data.productSettings.productName || 'Laxmi Mobile Shop APK'} ka live sales data seedha Cloud Firestore se. Revenue mein sirf admin-verified UPI payments count hote hain.`,
+                `${data.productSettings.productName || 'लक्ष्मी मोबाइल शॉप APK'} का लाइव सेल्स डेटा सीधे Cloud Firestore से। आय में केवल एडमिन द्वारा सत्यापित UPI भुगतान शामिल होते हैं।`
               )}
             </p>
           </div>
@@ -251,8 +253,8 @@ export function DashboardView({ data, loading, onRefresh, onNavigate }: Dashboar
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
               {t(
-                '4 aasaan steps mein poora Sarathi AI sales system chalu karein.',
-                '4 आसान चरणों में पूरा सारथी AI सेल्स सिस्टम चालू करें।'
+                '4 aasaan steps mein poora Laxmi AI Dealer sales system chalu karein.',
+                '4 आसान चरणों में पूरा लक्ष्मी AI डीलर सेल्स सिस्टम चालू करें।'
               )}
             </p>
           </div>

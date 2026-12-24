@@ -10,7 +10,7 @@ export function BrandEmblem({ size = 40 }: { size?: number }) {
       viewBox="0 0 48 48"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      aria-label="Sarathi AI emblem"
+      aria-label="Laxmi AI Dealer emblem"
       className="shrink-0"
     >
       <defs>

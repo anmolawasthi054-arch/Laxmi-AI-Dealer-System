@@ -16,6 +16,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Pause,
+  Trash2,
+  Image as ImageIcon,
 } from 'lucide-react';
 import type {
   AgentRole,
@@ -32,12 +34,23 @@ import { callAuthorizedApi, formatDateTime, todayISO } from '../../lib/utils';
 import {
   approveCampaign,
   createRecord,
+  deleteRecord,
   logActivity,
   updateRecord,
 } from '../../lib/firestoreService';
+import { scanDuplicateAndDummyDrafts } from '../../lib/draftCleanup';
 import { useLanguage } from '../../lib/i18n';
 import { SafetyStatusStrip } from '../ui/LaxmiEmblem';
 import { AiDealerCommandBoard, type HubBatchFilter } from '../AiDealerCommandBoard';
+import { AcquisitionPipelinePanel } from '../AcquisitionPipelinePanel';
+import { CompactReelQueueCard } from '../CompactReelQueueCard';
+import { LucknowBatchQueuePanel } from '../LucknowBatchQueuePanel';
+import { sharePitchWithPhotos } from '../../lib/whatsappMediaStore';
+import {
+  FORBIDDEN_DEV_DEVICE_ID,
+  buildExactWhatsAppPitch,
+  containsForbiddenDeviceId,
+} from '../../config/productFeatures';
 import { APP_FEATURE_SLIDES } from '../../lib/showcaseData';
 import {
   StatusText,
@@ -46,6 +59,7 @@ import {
   inputClass,
   btnPrimaryClass,
   btnSecondaryClass,
+  btnDangerClass,
 } from '../ui/Shared';
 
 interface AiManagerViewProps {
@@ -122,6 +136,13 @@ export function AiManagerView({ data, onChanged, onNavigate }: AiManagerViewProp
   const [editBody, setEditBody] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
 
+  // Duplicate & Dummy Draft Cleanup State
+  const [cleanupModalOpen, setCleanupModalOpen] = useState(false);
+  const [cleaningDrafts, setCleaningDrafts] = useState(false);
+  const [cleanupNotice, setCleanupNotice] = useState<string | null>(null);
+  const [queueGateError, setQueueGateError] = useState<string | null>(null);
+  const [deletingKey, setDeletingKey] = useState<string | null>(null);
+
   // Manual Goal Planner State
   const [goal, setGoal] = useState('');
   const [runningManager, setRunningManager] = useState(false);
@@ -145,7 +166,7 @@ export function AiManagerView({ data, onChanged, onNavigate }: AiManagerViewProp
       .filter((tr) => {
         if (tr.trialStatus === 'converted') return false;
         const d = getDaysUntil(tr.endDate);
-        return tr.trialStatus === 'expiring_soon' || (d >= 0 && d <= 2);
+        return tr.trialStatus === 'expiring_soon' || (d >= 0 && d <= 3);
       })
       .map((tr) => ({ ...tr, daysLeft: getDaysUntil(tr.endDate) }));
 
@@ -199,6 +220,8 @@ export function AiManagerView({ data, onChanged, onNavigate }: AiManagerViewProp
     return { campaigns, conversations, runs, total: campaigns.length + conversations.length + runs.length };
   }, [data.campaigns, data.conversations, data.agentRuns, statusText, t, agentInfo]);
 
+  const cleanupScan = useMemo(() => scanDuplicateAndDummyDrafts(data), [data]);
+
   const agentStats = useMemo(() => {
     const map: Record<string, { runs: number; lastStatus: string; pending: number }> = {};
     for (const r of data.agentRuns) {
@@ -231,6 +254,18 @@ export function AiManagerView({ data, onChanged, onNavigate }: AiManagerViewProp
       : livePriorityQueue.unscoredLeads;
     const leadsBatch = candidateLeads.slice(0, 5);
     const trialsBatch = livePriorityQueue.expiringInTwoDays.slice(0, 5);
+
+    if (leadsBatch.length === 0 && trialsBatch.length === 0) {
+      setRunningPipeline(false);
+      setPipelineError(
+        t(
+          'Pehle CRM mein kam se kam 1 asli dukan ki CSV dalein.',
+          'पहले CRM में कम से कम 1 असली दुकान की CSV डालें।'
+        )
+      );
+      return;
+    }
+
     const hubTagSummary = hubFilter
       ? [hubFilter.state, hubFilter.city, hubFilter.hubTag].filter(Boolean).join(' · ')
       : '';
@@ -276,32 +311,69 @@ export function AiManagerView({ data, onChanged, onNavigate }: AiManagerViewProp
       let scoredCount = 0;
       let pitchCount = 0;
 
+      const existingPendingLeadKeys = new Set(
+        data.conversations
+          .filter((c) => c.direction === 'outbound_draft' && c.approvalStatus === 'pending_approval')
+          .map((c) => (c.leadId || c.shopName).trim().toLowerCase())
+      );
+
       for (const assessment of res.result.leadAssessments ?? []) {
         if (!assessment.leadId || !validLeadIds.has(assessment.leadId)) continue;
         const clampedScore = Math.max(0, Math.min(100, Math.round(Number(assessment.score) || 0)));
         await updateRecord('leads', assessment.leadId, { leadScore: clampedScore });
         scoredCount += 1;
 
-        if (assessment.pitchDraft?.trim()) {
+        const leadKey = assessment.leadId.trim().toLowerCase();
+        const shopKey = (assessment.shopName || 'Mobile Shop').trim().toLowerCase();
+        const alreadyPending = existingPendingLeadKeys.has(leadKey) || existingPendingLeadKeys.has(shopKey);
+
+        if (!alreadyPending) {
+          const matchedLead = leadsBatch.find((l) => l.id === assessment.leadId);
+          const activeApk = data.demoApks.find((a) => a.isActive) ?? data.demoApks[0];
+          const activeApkUrl =
+            activeApk?.downloadUrl && /^https:\/\//i.test(activeApk.downloadUrl.trim())
+              ? activeApk.downloadUrl.trim()
+              : undefined;
+          const exactMessage = buildExactWhatsAppPitch({
+            ownerName: matchedLead?.ownerName,
+            shopName: matchedLead?.shopName || assessment.shopName,
+            area: matchedLead?.area,
+            city: matchedLead?.city,
+            demoApkUrl: activeApkUrl,
+          });
           await createRecord('conversations', {
             leadId: assessment.leadId,
-            shopName: (assessment.shopName || 'Mobile Shop').slice(0, 160),
+            shopName: (matchedLead?.shopName || assessment.shopName || 'Mobile Shop').slice(0, 160),
             channel: 'whatsapp',
             direction: 'outbound_draft',
-            messageText: `${assessment.pitchDraft.trim()}\n\n[${t('Lead Score', 'लीड स्कोर')}: ${clampedScore}/100 — ${assessment.reasoning}]`.slice(0, 4000),
-            objectionTag: 'AI Pipeline Pitch',
+            messageText: exactMessage.slice(0, 4000),
+            objectionTag: `Message 1 · Score ${clampedScore}/100 · 3923→3925→3926`.slice(0, 80),
             approvalStatus: 'pending_approval',
           });
+          existingPendingLeadKeys.add(leadKey);
+          existingPendingLeadKeys.add(shopKey);
           pitchCount += 1;
         }
       }
 
-      // Save Instagram Reel Script draft to Approval Queue (campaigns)
-      if (res.result.reelScript?.body) {
-        const reel = res.result.reelScript;
+      // Save Instagram Reel Storyboards (up to 3 daily) to Approval Queue (campaigns) — skip duplicates
+      const existingCampaignTitles = new Set(
+        data.campaigns
+          .filter((c) => c.approvalStatus === 'pending_approval' || c.approvalStatus === 'draft')
+          .map((c) => c.title.trim().toLowerCase())
+      );
+      const storyboards =
+        res.result.reelStoryboards && res.result.reelStoryboards.length > 0
+          ? res.result.reelStoryboards.slice(0, 3)
+          : res.result.reelScript?.body
+            ? [res.result.reelScript]
+            : [];
+      for (const reel of storyboards) {
+        const cleanTitle = (reel.title || t('AI Pipeline Reel Script', 'AI पाइपलाइन रील स्क्रिप्ट')).slice(0, 180);
+        if (existingCampaignTitles.has(cleanTitle.trim().toLowerCase())) continue;
         const reelBody = `${t('Hook', 'हुक')}:\n${reel.hook}\n\n${t('Script', 'स्क्रिप्ट')}:\n${reel.body}\n\n${t('Call To Action', 'CTA')}:\n${reel.cta}`;
         await createRecord('campaigns', {
-          title: (reel.title || t('AI Pipeline Reel Script', 'AI पाइपलाइन रील स्क्रिप्ट')).slice(0, 180),
+          title: cleanTitle,
           contentType: 'instagram_reel',
           language: lang,
           targetAudience: t('Mobile retail aur repair shop owners', 'मोबाइल रिटेल और रिपेयर शॉप मालिक'),
@@ -309,16 +381,17 @@ export function AiManagerView({ data, onChanged, onNavigate }: AiManagerViewProp
           approvalStatus: 'pending_approval',
           generatedByAgent: 'marketing_content',
         });
+        existingCampaignTitles.add(cleanTitle.trim().toLowerCase());
       }
 
-      // Flag trials expiring in <= 2 days directly in Firestore
+      // Flag trials expiring in <= 3 days directly in Firestore (red alert)
       let flaggedTrials = 0;
       const reminderByTrialId = new Map(
         (res.result.trialReminders ?? []).map((r) => [r.trialId, r.messageDraft])
       );
 
       for (const tr of trialsBatch) {
-        if (tr.daysLeft <= 2) {
+        if (tr.daysLeft <= 3) {
           const nextActivity = reminderByTrialId.get(tr.id);
           await updateRecord('trials', tr.id, {
             trialStatus: 'expiring_soon',
@@ -335,8 +408,8 @@ export function AiManagerView({ data, onChanged, onNavigate }: AiManagerViewProp
 
       const usageLine = formatUsageLine(res.usage);
       const summaryText = `${usageLine}\n\n${res.result.executiveSummary}\n\n${t(
-        `Summary: ${scoredCount} Lead Scored · ${pitchCount} Shop Pitch Drafted · 1 Reel Script Drafted · ${flaggedTrials} Trial Flagged (<=2 days)`,
-        `सारांश: ${scoredCount} लीड स्कोर · ${pitchCount} शॉप पिच ड्राफ्ट · 1 रील स्क्रिप्ट ड्राफ्ट · ${flaggedTrials} ट्रायल अलर्ट (<=2 दिन)`
+        `Summary: ${scoredCount} Lead Scored · ${pitchCount} Shop Pitch Drafted · ${storyboards.length} Reel Storyboard Drafted · ${flaggedTrials} Trial Flagged (<=3 days)`,
+        `सारांश: ${scoredCount} लीड स्कोर · ${pitchCount} शॉप पिच ड्राफ्ट · ${storyboards.length} रील स्टोरीबोर्ड ड्राफ्ट · ${flaggedTrials} ट्रायल रेड अलर्ट (<=3 दिन)`
       )}`;
 
       await createRecord('agent_runs', {
@@ -537,11 +610,55 @@ export function AiManagerView({ data, onChanged, onNavigate }: AiManagerViewProp
     }
   };
 
-  // Approval Queue Actions (Approve / Reject / Edit)
+  // Approval Queue Actions (Approve / Reject / Edit) with Hard Security Gate
+  const getQueueBlockReason = (item: {
+    kind: 'campaign' | 'conversation' | 'agent_run';
+    title: string;
+    body?: string;
+    convoRef?: ConversationRecord;
+  }): string | null => {
+    const body = (item.body ?? '').trim();
+    if (!body) {
+      return t('Empty message blocked', 'खाली संदेश ब्लॉक');
+    }
+    if (containsForbiddenDeviceId(body)) {
+      return t(
+        `Security block: ${FORBIDDEN_DEV_DEVICE_ID} forbidden`,
+        `सुरक्षा ब्लॉक: ${FORBIDDEN_DEV_DEVICE_ID} मना है`
+      );
+    }
+    if (item.kind === 'conversation' && item.convoRef?.channel === 'whatsapp') {
+      const lead = item.convoRef.leadId
+        ? data.leads.find((l) => l.id === item.convoRef?.leadId)
+        : data.leads.find(
+            (l) => l.shopName.trim().toLowerCase() === item.convoRef?.shopName.trim().toLowerCase()
+          );
+      const digits = (lead?.normalizedContact || lead?.contactNumber || '').replace(/\D/g, '');
+      if (!lead || digits.length < 10) {
+        return t('Missing/invalid phone blocked', 'फ़ोन नंबर गायब/अमान्य — ब्लॉक');
+      }
+    }
+    return null;
+  };
+
   const handleQueueDecision = async (
-    item: { kind: 'campaign' | 'conversation' | 'agent_run'; id: string; title: string },
+    item: {
+      kind: 'campaign' | 'conversation' | 'agent_run';
+      id: string;
+      title: string;
+      body?: string;
+      convoRef?: ConversationRecord;
+    },
     decision: 'approved' | 'rejected'
   ) => {
+    setQueueGateError(null);
+    if (decision === 'approved') {
+      const blockReason = getQueueBlockReason(item);
+      if (blockReason) {
+        setQueueGateError(`${item.title}: ${blockReason}`);
+        return;
+      }
+    }
     if (item.kind === 'campaign') {
       await approveCampaign(item.id, decision);
     } else if (item.kind === 'conversation') {
@@ -565,6 +682,73 @@ export function AiManagerView({ data, onChanged, onNavigate }: AiManagerViewProp
       status: 'completed',
     });
     await onChanged();
+  };
+
+  const handleDeleteQueueItem = async (item: {
+    kind: 'campaign' | 'conversation' | 'agent_run';
+    id: string;
+    title: string;
+  }) => {
+    const key = `${item.kind}:${item.id}`;
+    setDeletingKey(key);
+    try {
+      const col =
+        item.kind === 'campaign'
+          ? 'campaigns'
+          : item.kind === 'conversation'
+            ? 'conversations'
+            : 'agent_runs';
+      await deleteRecord(col, item.id);
+      await logActivity({
+        actorType: 'admin',
+        actorName: 'Admin',
+        action: t('AI Draft Deleted', 'AI ड्राफ्ट हटाया गया'),
+        entityType: col,
+        entityId: item.id,
+        summary: item.title.slice(0, 180),
+        status: 'completed',
+      });
+      await onChanged();
+    } finally {
+      setDeletingKey(null);
+    }
+  };
+
+  const handleConfirmCleanup = async () => {
+    if (cleanupScan.items.length === 0) return;
+    setCleaningDrafts(true);
+    setCleanupNotice(null);
+    try {
+      let deleted = 0;
+      for (const item of cleanupScan.items) {
+        await deleteRecord(item.collection, item.id);
+        deleted += 1;
+      }
+      await logActivity({
+        actorType: 'admin',
+        actorName: 'Admin',
+        action: t('Empty/Duplicate/Dummy Drafts Removed', 'खाली/डुप्लीकेट/डमी ड्राफ्ट हटाए गए'),
+        entityType: 'approval_queue',
+        summary: `Removed ${deleted} draft(s): ${cleanupScan.emptyRunCount} empty run, ${cleanupScan.duplicateCount} duplicate, ${cleanupScan.dummyCount} dummy/placeholder.`,
+        status: 'completed',
+      });
+      setCleanupNotice(
+        t(
+          `${deleted} draft hata diye gaye (${cleanupScan.emptyRunCount} empty, ${cleanupScan.duplicateCount} duplicate, ${cleanupScan.dummyCount} dummy). Har group ka sabse naya asli draft surakshit hai.`,
+          `${deleted} ड्राफ्ट हटा दिए गए (${cleanupScan.emptyRunCount} खाली रन, ${cleanupScan.duplicateCount} डुप्लीकेट, ${cleanupScan.dummyCount} डमी)। हर समूह का सबसे नया ड्राफ्ट सुरक्षित है।`
+        )
+      );
+      setCleanupModalOpen(false);
+      await onChanged();
+    } catch (err) {
+      setCleanupNotice(
+        err instanceof Error
+          ? err.message
+          : t('Cleanup fail ho gaya.', 'क्लीनअप विफल हो गया।')
+      );
+    } finally {
+      setCleaningDrafts(false);
+    }
   };
 
   const openEditModal = (item: {
@@ -623,6 +807,12 @@ export function AiManagerView({ data, onChanged, onNavigate }: AiManagerViewProp
 
   return (
     <div className="space-y-6">
+      {/* Verified 56 Lucknow Mobile-Shop Queue (Direct-Template Safe Mode) */}
+      <LucknowBatchQueuePanel data={data} onChanged={onChanged} compact />
+
+      {/* All-India AI Acquisition Pipeline (Phases 1–3 with 25/day cap & Approval Gate) */}
+      <AcquisitionPipelinePanel data={data} onChanged={onChanged} onNavigate={onNavigate} />
+
       {/* Hub-and-Spoke AI Dealer Command Board */}
       <AiDealerCommandBoard
         data={data}
@@ -878,7 +1068,7 @@ export function AiManagerView({ data, onChanged, onNavigate }: AiManagerViewProp
                   </div>
                 </div>
                 <div className="rounded-lg bg-obsidian border border-slate-800 p-3">
-                  <div className="text-slate-400">{t('Trials Flagged (<=2 Days)', 'अलर्ट ट्रायल (<=2 दिन)')}</div>
+                  <div className="text-slate-400">{t('Trials Flagged (<=3 Days)', 'अलर्ट ट्रायल (<=3 दिन)')}</div>
                   <div className="mt-1 font-mono tabular-nums text-lg font-semibold text-rose-400">
                     {pipelineResult.flaggedTrials}
                   </div>
@@ -978,28 +1168,74 @@ export function AiManagerView({ data, onChanged, onNavigate }: AiManagerViewProp
 
       {/* Approval Queue — Approve / Edit / Reject */}
       <section className="bg-navy-950 border border-slate-800/90 rounded-xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div className="px-5 py-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-slate-50">
               {t('Approval Queue (AI Drafts)', 'अनुमोदन कतार (AI ड्राफ्ट)')}
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
               {t(
-                'Koi bhi AI pitch, reel script ya output bhejne se pehle Approve, Edit ya Reject karein.',
-                'कोई भी AI पिच, रील स्क्रिप्ट या आउटपुट भेजने से पहले स्वीकृत, संपादित या अस्वीकृत करें।'
+                'Koi bhi AI pitch, reel script ya output bhejne se pehle Approve, Edit, Reject ya Delete karein.',
+                'कोई भी AI पिच, रील स्क्रिप्ट या आउटपुट भेजने से पहले स्वीकृत, संपादित, अस्वीकृत या डिलीट करें।'
               )}
             </p>
           </div>
-          <span className="text-xs font-mono tabular-nums text-gold-400">
-            {approvalQueue.total} {t('Approval Pending', 'अनुमोदन लंबित')}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {cleanupScan.items.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setCleanupModalOpen(true)}
+                className={btnDangerClass}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>
+                  {t(
+                    `Clear Empty/Old Drafts (${cleanupScan.items.length})`,
+                    `खाली/पुराने ड्राफ्ट साफ़ करें (${cleanupScan.items.length})`
+                  )}
+                </span>
+              </button>
+            )}
+            <span className="text-xs font-mono tabular-nums text-gold-400">
+              {approvalQueue.total} {t('Approval Pending', 'अनुमोदन लंबित')}
+            </span>
+          </div>
         </div>
+
+        {cleanupNotice && (
+          <div className="mx-5 mt-3 rounded-lg border border-emerald-500/40 bg-emerald-950/40 px-4 py-2.5 text-xs text-emerald-200 flex items-center justify-between gap-3">
+            <span>{cleanupNotice}</span>
+            <button
+              type="button"
+              onClick={() => setCleanupNotice(null)}
+              className="text-emerald-300 hover:text-emerald-100 underline shrink-0"
+            >
+              {t('Band karein', 'बंद करें')}
+            </button>
+          </div>
+        )}
+
+        {queueGateError && (
+          <div className="mx-5 mt-3 rounded-lg border border-rose-500/45 bg-rose-950/55 px-4 py-2.5 text-xs text-rose-100 flex items-center justify-between gap-3">
+            <span className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-300" />
+              {queueGateError}
+            </span>
+            <button
+              type="button"
+              onClick={() => setQueueGateError(null)}
+              className="text-rose-200 hover:text-white underline shrink-0 cursor-pointer"
+            >
+              {t('Band karein', 'बंद करें')}
+            </button>
+          </div>
+        )}
 
         {approvalQueue.total === 0 ? (
           <div className="px-5 py-10 text-center text-sm text-slate-400">
             {t(
-              'Koi pending draft nahi hai. Upar se "Run AI Pipeline" dabayein aur naye drafts banayein.',
-              'कोई लंबित ड्राफ्ट नहीं है। ऊपर से "AI पाइपलाइन चलाएं" दबाएं और नए ड्राफ्ट बनाएं।'
+              'Koi pending draft nahi hai. Upar se "Import 56 Leads" karke Batch 1 queue karein ya "Start All-India Pipeline" dabayein.',
+              'कोई लंबित ड्राफ्ट नहीं है। ऊपर से "56 लीड इम्पोर्ट करें" करके बैच 1 कतार में जोड़ें या "ऑल-इंडिया पाइपलाइन चलाएं" दबाएं।'
             )}
           </div>
         ) : (
@@ -1009,12 +1245,35 @@ export function AiManagerView({ data, onChanged, onNavigate }: AiManagerViewProp
               ...approvalQueue.campaigns,
               ...approvalQueue.runs,
             ].map((item) => {
+              if (item.kind === 'campaign' && item.campaignRef?.contentType === 'instagram_reel') {
+                return (
+                  <CompactReelQueueCard
+                    key={`${item.kind}-${item.id}`}
+                    title={item.title}
+                    subtitle={item.subtitle}
+                    body={item.body}
+                    createdAt={item.createdAt}
+                    deleting={deletingKey === `${item.kind}:${item.id}`}
+                    onApprove={() => handleQueueDecision(item, 'approved')}
+                    onEdit={() => openEditModal(item)}
+                    onReject={() => handleQueueDecision(item, 'rejected')}
+                    onDelete={() => void handleDeleteQueueItem(item)}
+                  />
+                );
+              }
               const Icon =
                 item.kind === 'campaign' ? Film : item.kind === 'conversation' ? MessageSquare : Cpu;
+              const blockReason = getQueueBlockReason(item);
+              const isMessage1Media =
+                item.kind === 'conversation' &&
+                (item.convoRef?.objectionTag?.includes('Message 1') ||
+                  item.body?.includes('Live Proof / Reference Shop'));
               return (
                 <div
                   key={`${item.kind}-${item.id}`}
-                  className="px-5 py-4 flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4"
+                  className={`px-5 py-4 flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4 ${
+                    blockReason ? 'bg-rose-950/20' : ''
+                  }`}
                 >
                   <div className="space-y-1.5 min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
@@ -1024,6 +1283,16 @@ export function AiManagerView({ data, onChanged, onNavigate }: AiManagerViewProp
                       <span>{item.subtitle}</span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono tabular-nums">{formatDateTime(item.createdAt)}</span>
+                      {isMessage1Media && (
+                        <span className="px-2 py-0.5 rounded border border-gold-500/35 bg-gold-500/10 text-[10px] font-mono text-gold-300">
+                          3923.png → 3925.png → 3926.png
+                        </span>
+                      )}
+                      {blockReason && (
+                        <span className="px-2 py-0.5 rounded border border-rose-500/45 bg-rose-500/15 text-[10px] font-medium text-rose-200">
+                          {blockReason}
+                        </span>
+                      )}
                     </div>
                     <pre className="whitespace-pre-wrap text-xs text-slate-300 font-sans bg-obsidian border border-slate-800 rounded-lg p-3 max-h-40 overflow-y-auto leading-relaxed">
                       {item.body}
@@ -1032,12 +1301,49 @@ export function AiManagerView({ data, onChanged, onNavigate }: AiManagerViewProp
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
+                      disabled={Boolean(blockReason)}
                       onClick={() => handleQueueDecision(item, 'approved')}
-                      className={btnPrimaryClass}
+                      className={`${btnPrimaryClass} disabled:opacity-45 disabled:cursor-not-allowed`}
                     >
                       <CheckCircle2 className="w-4 h-4" />
                       <span>{t('Approve', 'स्वीकृत')}</span>
                     </button>
+                    {item.kind === 'conversation' && item.convoRef?.channel === 'whatsapp' && !blockReason && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const matchedLead = item.convoRef?.leadId
+                            ? data.leads.find((l) => l.id === item.convoRef?.leadId)
+                            : data.leads.find(
+                                (l) => l.shopName.trim().toLowerCase() === item.title.trim().toLowerCase()
+                              );
+                          const res = await sharePitchWithPhotos({
+                            text: item.body,
+                            phone: matchedLead?.contactNumber,
+                            title: item.title,
+                          });
+                          if (res.mode === 'text_only') {
+                            setCleanupNotice(
+                              t(
+                                'Pitch copy ho gaya! Photo bhi jodne ke liye upar "WhatsApp Pitch Photo Attach Kit" mein photo upload karein.',
+                                'पिच कॉपी हो गया! फ़ोटो जोड़ने के लिए ऊपर "व्हाट्सएप पिच फ़ोटो अटैच किट" में फ़ोटो अपलोड करें।'
+                              )
+                            );
+                          } else if (res.mode === 'desktop_fallback') {
+                            setCleanupNotice(
+                              t(
+                                `${res.photoCount} photo download ho gaye aur pitch copy ho gaya! WhatsApp chat mein attach karke bhej dein.`,
+                                `${res.photoCount} फ़ोटो डाउनलोड हो गए और पिच कॉपी हो गया! WhatsApp में अटैच करके भेजें।`
+                              )
+                            );
+                          }
+                        }}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-gold-500/40 bg-gold-500/15 text-gold-200 hover:bg-gold-500/25 cursor-pointer whitespace-nowrap"
+                      >
+                        <ImageIcon className="w-3.5 h-3.5" />
+                        <span>{t('Photo + Pitch', 'फ़ोटो + पिच')}</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => openEditModal(item)}
@@ -1053,6 +1359,16 @@ export function AiManagerView({ data, onChanged, onNavigate }: AiManagerViewProp
                     >
                       <XCircle className="w-4 h-4 text-rose-400" />
                       <span>{t('Reject', 'अस्वीकृत')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletingKey === `${item.kind}:${item.id}`}
+                      onClick={() => void handleDeleteQueueItem(item)}
+                      aria-label={t('Delete draft', 'ड्राफ्ट हटाएं')}
+                      title={t('Delete draft', 'ड्राफ्ट हटाएं')}
+                      className={btnDangerClass}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
@@ -1265,6 +1581,81 @@ export function AiManagerView({ data, onChanged, onNavigate }: AiManagerViewProp
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Empty / Duplicate / Dummy Draft Cleanup Confirmation Modal */}
+      <Modal
+        open={cleanupModalOpen}
+        title={t('Clear Empty / Old Drafts', 'खाली/पुराने ड्राफ्ट साफ़ करें')}
+        subtitle={t(
+          `${cleanupScan.emptyRunCount} Empty Run · ${cleanupScan.duplicateCount} Duplicate · ${cleanupScan.dummyCount} Dummy/Placeholder mile. Har duplicate group ka sabse naya draft safe rahega.`,
+          `${cleanupScan.emptyRunCount} खाली रन · ${cleanupScan.duplicateCount} डुप्लीकेट · ${cleanupScan.dummyCount} डमी/प्लेसहोल्डर मिले। हर डुप्लीकेट ग्रुप का सबसे नया ड्राफ्ट सुरक्षित रहेगा।`
+        )}
+        onClose={() => !cleaningDrafts && setCleanupModalOpen(false)}
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-3 gap-2 text-xs">
+            <div className="rounded-lg bg-obsidian border border-slate-800 p-2.5 text-center">
+              <div className="text-slate-400">{t('Reels/Campaigns', 'रील/कैंपेन')}</div>
+              <div className="font-mono text-base font-semibold text-gold-300 mt-0.5">{cleanupScan.byKind.campaign}</div>
+            </div>
+            <div className="rounded-lg bg-obsidian border border-slate-800 p-2.5 text-center">
+              <div className="text-slate-400">{t('WhatsApp Drafts', 'व्हाट्सएप ड्राफ्ट')}</div>
+              <div className="font-mono text-base font-semibold text-gold-300 mt-0.5">{cleanupScan.byKind.conversation}</div>
+            </div>
+            <div className="rounded-lg bg-obsidian border border-slate-800 p-2.5 text-center">
+              <div className="text-slate-400">{t('Agent Runs', 'एजेंट रन')}</div>
+              <div className="font-mono text-base font-semibold text-gold-300 mt-0.5">{cleanupScan.byKind.agent_run}</div>
+            </div>
+          </div>
+
+          <div className="max-h-72 overflow-y-auto divide-y divide-slate-800/80 rounded-lg border border-slate-800 bg-obsidian">
+            {cleanupScan.items.map((item) => (
+              <div key={`${item.kind}-${item.id}`} className="px-3 py-2.5 text-xs space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-100 truncate">{item.title}</span>
+                  <span
+                    className={`shrink-0 font-mono text-[10px] uppercase px-2 py-0.5 rounded border ${
+                      item.reason === 'dummy'
+                        ? 'border-rose-500/40 bg-rose-950/60 text-rose-200'
+                        : 'border-amber-500/40 bg-amber-950/60 text-amber-200'
+                    }`}
+                  >
+                    {item.reason}
+                  </span>
+                </div>
+                <div className="text-slate-400">{item.detail}</div>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={cleaningDrafts}
+              onClick={() => setCleanupModalOpen(false)}
+              className={btnSecondaryClass}
+            >
+              {t('Cancel', 'रद्द करें')}
+            </button>
+            <button
+              type="button"
+              disabled={cleaningDrafts || cleanupScan.items.length === 0}
+              onClick={() => void handleConfirmCleanup()}
+              className={btnDangerClass}
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>
+                {cleaningDrafts
+                  ? t('Hat raha hai...', 'हटाया जा रहा है...')
+                  : t(
+                      `Haan, ${cleanupScan.items.length} Drafts Delete Karein`,
+                      `हाँ, ${cleanupScan.items.length} ड्राफ्ट हटाएं`
+                    )}
+              </span>
+            </button>
+          </div>
+        </div>
       </Modal>
 
       {/* Specialist Agent Runner Modal */}

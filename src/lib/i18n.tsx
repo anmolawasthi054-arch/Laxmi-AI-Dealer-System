@@ -182,7 +182,7 @@ const AGENTS_I18N: Record<
       name: 'Central AI Manager',
       stage: 'Command Control',
       responsibility:
-        'Sarathi AI ke 7 specialist AI agents ko coordinate karta hai, pipeline run karta hai aur har draft par Human Approval Gate enforce karta hai.',
+        'Laxmi AI Dealer ke 7 specialist AI agents ko coordinate karta hai, pipeline run karta hai aur har draft par Human Approval Gate enforce karta hai.',
       expectedInput: 'Business Goal + Live Firestore Data + Verified Product Sheet',
       expectedOutput: 'Scored Leads, Shop Pitches, Reel Script aur Approval Queue',
       approvalPolicy: 'Koi bhi message bhejne, price quote karne ya UPI verify karne se pehle admin approval zaroori hai.',
@@ -191,7 +191,7 @@ const AGENTS_I18N: Record<
       name: 'सेंट्रल AI मैनेजर',
       stage: 'कमांड कंट्रोल',
       responsibility:
-        'सारथी AI के सभी 7 विशेषज्ञ AI एजेंट्स का समन्वय करता है, पाइपलाइन चलाता है और हर ड्राफ्ट पर एडमिन मंजूरी गेट लागू करता है।',
+        'लक्ष्मी AI डीलर के सभी 7 विशेषज्ञ AI एजेंट्स का समन्वय करता है, पाइपलाइन चलाता है और हर ड्राफ्ट पर एडमिन मंजूरी गेट लागू करता है।',
       expectedInput: 'व्यापार लक्ष्य + लाइव Firestore डेटा + सत्यापित प्रोडक्ट शीट',
       expectedOutput: 'लीड स्कोर, शॉप पिच, रील स्क्रिप्ट और अनुमोदन कतार',
       approvalPolicy: 'किसी भी संदेश, कीमत या UPI सत्यापन से पहले एडमिन की मंजूरी अनिवार्य है।',

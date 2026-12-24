@@ -1,14 +1,28 @@
+import slideIndiaDigitalBazaar from '../assets/images/slide_india_digital_bazaar_1797949242417.jpg';
+import slideExpressPickupAlert from '../assets/images/slide_express_pickup_alert_1797949241007.jpg';
+import featOwnerPanelGrowth from '../assets/images/feat_owner_panel_growth_1797945831137.jpg';
+import slideStudentPassVip from '../assets/images/slide_student_pass_vip_1797949240337.jpg';
+import slide5gEmiStore from '../assets/images/slide_5g_emi_store_1797949243418.jpg';
+import featVoiceAiExchange from '../assets/images/feat_voice_ai_exchange_1797945828550.jpg';
+import slideQrPosterScan from '../assets/images/slide_qr_poster_scan_1797949242274.jpg';
+import featRepair90min from '../assets/images/feat_repair_90min_1797945829522.jpg';
+import featGoldenCardQr from '../assets/images/feat_golden_card_qr_1797945831227.jpg';
+import laxmiHeroUpiPhone from '../assets/images/laxmi_hero_upi_phone_1797943643237.jpg';
+import laxmiAiNexusDark from '../assets/images/laxmi_ai_nexus_dark_1797943064779.jpg';
+
+export const AI_NEXUS_DARK_BG = laxmiAiNexusDark;
+
 export const VERIFIED_DEMO_SHOP = {
-  shopName: 'SmartDukan Pro',
-  shopNameHi: 'स्मार्टदुकान प्रो',
+  shopName: 'Laxmi Mobile Shop APK',
+  shopNameHi: 'लक्ष्मी मोबाइल शॉप APK',
   tagline: 'Aapki Dukan, Aapka Naam',
   taglineHi: 'आपकी दुकान, आपका नाम',
   version: '2.0 (Demo APK + Play Store Clean AAB + Web Link + Offline-First)',
   versionShort: 'v2.0',
   location: 'All-India White-Label Edition (Custom Shop Branding)',
   locationHi: 'ऑल-इंडिया व्हाइट-लेबल एडिशन (आपकी दुकान का नाम व लोगो)',
-  technicianName: 'Sarathi AI Support Desk',
-  technicianNameHi: 'सारथी AI सपोर्ट डेस्क',
+  technicianName: 'Laxmi AI Dealer Support Desk',
+  technicianNameHi: 'लक्ष्मी AI डीलर सपोर्ट डेस्क',
   contactNumber: 'Booking Form / WhatsApp',
   whatsappNumber: '',
   liveWebUrl: 'https://anmolawasthi054-arch.github.io/Anmol-Awasthi/',
@@ -48,8 +62,8 @@ export const MISSION_SLIDES: MissionSlideItem[] = [
     pillar: 'owner',
     badge: 'Dukandar Growth',
     badgeHi: 'दुकानदार ग्रोथ',
-    title: 'SmartDukan Pro · 10-Day Free Trial',
-    titleHi: 'स्मार्टदुकान प्रो · 10-दिन फ्री ट्रायल',
+    title: 'Laxmi Mobile Shop APK · 10-Day Free Trial',
+    titleHi: 'लक्ष्मी मोबाइल शॉप APK · 10-दिन फ्री ट्रायल',
     desc: 'PIN Panel · QR Ads · 0% EMI se bikri badhao.',
     descHi: 'PIN पैनल · QR प्रचार · 0% EMI से बिक्री बढ़ाएं।',
     highlight: '3x Sales',
@@ -93,7 +107,7 @@ export const APP_FEATURE_SLIDES: FeatureSlideItem[] = [
   {
     id: 'india_digital_bazaar',
     audience: 'owner',
-    image: '/src/assets/images/slide_india_digital_bazaar_1797949242417.jpg',
+    image: slideIndiaDigitalBazaar,
     imageAlt: 'Modern Indian retail market with smiling shop owners using glowing smartphones',
     badge: 'India Digital',
     badgeHi: 'डिजिटल भारत',
@@ -112,7 +126,7 @@ export const APP_FEATURE_SLIDES: FeatureSlideItem[] = [
   {
     id: 'customer_express_pickup',
     audience: 'customer',
-    image: '/src/assets/images/slide_express_pickup_alert_1797949241007.jpg',
+    image: slideExpressPickupAlert,
     imageAlt: 'Smiling technician handing repaired smartphone to happy customer',
     badge: 'Fast Pickup',
     badgeHi: 'तुरंत पिकअप',
@@ -131,7 +145,7 @@ export const APP_FEATURE_SLIDES: FeatureSlideItem[] = [
   {
     id: 'owner_panel_growth',
     audience: 'owner',
-    image: '/src/assets/images/feat_owner_panel_growth_1797945831137.jpg',
+    image: featOwnerPanelGrowth,
     imageAlt: 'Shop owner tracking business growth on tablet',
     badge: 'Owner Panel',
     badgeHi: 'ओनर पैनल',
@@ -150,7 +164,7 @@ export const APP_FEATURE_SLIDES: FeatureSlideItem[] = [
   {
     id: 'customer_student_vip',
     audience: 'customer',
-    image: '/src/assets/images/slide_student_pass_vip_1797949240337.jpg',
+    image: slideStudentPassVip,
     imageAlt: 'Happy college students unboxing earbuds and smartphone in modern store',
     badge: 'Student Club',
     badgeHi: 'छात्र क्लब',
@@ -169,7 +183,7 @@ export const APP_FEATURE_SLIDES: FeatureSlideItem[] = [
   {
     id: 'owner_5g_emi_store',
     audience: 'owner',
-    image: '/src/assets/images/slide_5g_emi_store_1797949243418.jpg',
+    image: slide5gEmiStore,
     imageAlt: 'Luxury showcase of 5G smartphones, smartwatches, earbuds and chargers',
     badge: '0% EMI Store',
     badgeHi: '0% EMI स्टोर',
@@ -188,7 +202,7 @@ export const APP_FEATURE_SLIDES: FeatureSlideItem[] = [
   {
     id: 'customer_voice_exchange',
     audience: 'customer',
-    image: '/src/assets/images/feat_voice_ai_exchange_1797945828550.jpg',
+    image: featVoiceAiExchange,
     imageAlt: 'Customer speaking to Hindi Voice AI assistant on smartphone',
     badge: 'Voice AI',
     badgeHi: 'Voice AI',
@@ -207,7 +221,7 @@ export const APP_FEATURE_SLIDES: FeatureSlideItem[] = [
   {
     id: 'owner_qr_scan_ads',
     audience: 'owner',
-    image: '/src/assets/images/slide_qr_poster_scan_1797949242274.jpg',
+    image: slideQrPosterScan,
     imageAlt: 'Customer scanning golden QR standee at retail counter',
     badge: 'QR Poster',
     badgeHi: 'QR पोस्टर',
@@ -226,7 +240,7 @@ export const APP_FEATURE_SLIDES: FeatureSlideItem[] = [
   {
     id: 'customer_repair_parts',
     audience: 'customer',
-    image: '/src/assets/images/feat_repair_90min_1797945829522.jpg',
+    image: featRepair90min,
     imageAlt: 'Technician repairing smartphone with genuine spare parts',
     badge: 'Genuine Parts',
     badgeHi: 'असली पार्ट्स',
@@ -245,7 +259,7 @@ export const APP_FEATURE_SLIDES: FeatureSlideItem[] = [
   {
     id: 'owner_golden_card',
     audience: 'owner',
-    image: '/src/assets/images/feat_golden_card_qr_1797945831227.jpg',
+    image: featGoldenCardQr,
     imageAlt: 'Golden digital loyalty card with QR code and scratch rewards',
     badge: 'Golden Card',
     badgeHi: 'गोल्डन कार्ड',
@@ -264,7 +278,7 @@ export const APP_FEATURE_SLIDES: FeatureSlideItem[] = [
   {
     id: 'customer_safe_upi',
     audience: 'customer',
-    image: '/src/assets/images/laxmi_hero_upi_phone_1797943643237.jpg',
+    image: laxmiHeroUpiPhone,
     imageAlt: 'Customer completing secure digital UPI payment at retail counter',
     badge: 'Safe Booking',
     badgeHi: 'सुरक्षित बुकिंग',

@@ -70,15 +70,19 @@ export async function verifyAndBootstrapAdmin(): Promise<AdminRecord | null> {
         updatedAt: serverTimestamp(),
       };
       await setDoc(adminRef, record);
-      await logActivity({
-        actorType: 'admin',
-        actorName: record.displayName,
-        action: 'Admin initialized',
-        entityType: 'admins',
-        entityId: user.uid,
-        summary: `Authorized administrator ${user.email} initialized dashboard access.`,
-        status: 'info',
-      });
+      try {
+        await logActivity({
+          actorType: 'admin',
+          actorName: record.displayName,
+          action: 'Admin initialized',
+          entityType: 'admins',
+          entityId: user.uid,
+          summary: `Authorized administrator ${user.email} initialized dashboard access.`,
+          status: 'info',
+        });
+      } catch (logErr) {
+        console.warn('Non-fatal admin bootstrap log warning:', logErr);
+      }
       return {
         id: user.uid,
         uid: record.uid,

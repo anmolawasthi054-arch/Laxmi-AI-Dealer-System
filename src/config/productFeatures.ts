@@ -81,11 +81,11 @@ export const VERIFIED_PLANS: readonly VerifiedPlanSpec[] = [
 ];
 
 export const VERIFIED_PRODUCT_KB = {
-  productName: 'SmartDukan Pro v2.0 (White-Label Mobile Shop APK)',
-  shortProductName: 'SmartDukan Pro v2.0',
+  productName: 'Laxmi Mobile Shop APK',
+  shortProductName: 'Laxmi Mobile Shop APK',
   platform: 'Android APK (Demo) + Google Play Store Clean AAB + Web Link',
-  supportDeskLabel: 'Sarathi AI Official Support Desk',
-  supportDeskLabelHi: 'सारथी AI आधिकारिक सपोर्ट डेस्क',
+  supportDeskLabel: 'Laxmi AI Dealer Official Support Desk',
+  supportDeskLabelHi: 'लक्ष्मी AI डीलर आधिकारिक सपोर्ट डेस्क',
   defaultUpiPlaceholder: 'admin-upi@bank',
 
   trialAndLock: {
@@ -325,68 +325,261 @@ export interface SalesTemplateTab {
   body: (lang: 'hinglish' | 'hindi') => string;
 }
 
+export const DEFAULT_DIRECT_APK_URL =
+  'https://github.com/anmolawasthi054-arch/Anmol-Awasthi/releases/download/latest/Laxmi-Mobile-Shop.apk';
+export const DEFAULT_LIVE_DEMO_URL =
+  'https://anmolawasthi054-arch.github.io/Anmol-Awasthi/';
+export const OFFICIAL_UPI_ID = '7310208896@nyes';
+export const OFFICIAL_DEV_CONTACT = 'Anmol Awasthi (+917310208896)';
+export const FORBIDDEN_DEV_DEVICE_ID = 'LMS-3787-B8E3';
+
+export function containsForbiddenDeviceId(text?: string | null): boolean {
+  if (!text) return false;
+  return text.toUpperCase().includes(FORBIDDEN_DEV_DEVICE_ID);
+}
+
+export function assertNoForbiddenDeviceId(text: string): void {
+  if (containsForbiddenDeviceId(text)) {
+    throw new Error(
+      `Security Block: Developer demo Device ID (${FORBIDDEN_DEV_DEVICE_ID}) client ko bhejna mana hai.`
+    );
+  }
+}
+
+export function sanitizeClientDeviceId(raw?: string | null): string {
+  const trimmed = (raw ?? '').trim().toUpperCase();
+  if (!trimmed || trimmed === FORBIDDEN_DEV_DEVICE_ID || containsForbiddenDeviceId(trimmed)) {
+    return '';
+  }
+  return trimmed;
+}
+
+export const EXACT_WHATSAPP_PITCH = `Namaste Sir! 🙏
+Apni Mobile / Electronics Shop ({shop_name}, {area}) ke liye apna khud ka Branded App + Website banwayein (*10 Din Bilkul FREE Trial* ke saath!).
+
+✅ *Live Demo Link:*
+https://anmolawasthi054-arch.github.io/Anmol-Awasthi/
+
+📥 *Direct Android APK Download:*
+https://github.com/anmolawasthi054-arch/Anmol-Awasthi/releases/download/latest/Laxmi-Mobile-Shop.apk
+
+📍 *Live Proof / Reference Shop (Google Maps):*
+Laxmi Mobile Shop — Lodheshwar Dham Mahadeva, Barabanki
+(Search: "Laxmi Mobile Shop Mahadeva Barabanki" on Google Maps)
+
+🚀 *App ke Main Features:*
+• 18 Mobile Brands + 15 Spare Parts saaf rates & labor ke saath Repair Booking
+• Branded Electronics Store + 0% Interest Finance & Fast Pickup Alerts
+• Old Phone Exchange AI Estimator + Student Club (20% Off) + QR Scratch Digital Card
+• Live Voice/Photo AI Assistant (Hindi + English)
+• Owner Control Panel (Bookings, Stock, Ledger, PDF Locker, Google Sheet Backup)
+• Scannable Shop App QR Poster (print karke dukan par lagayein)
+
+🔒 *100% Private Zero-Access Owner Security (Koi Shak Nahi!):*
+• App install karne ke baad apna *Device ID* WhatsApp par bhejein — hum aapko *1-Time Owner Setup Code* denge.
+• Us code se aap *apna gupt Owner PIN khud banayenge* — wo code turant expire ho jayega.
+• Aapke grahak ya *hum (Seller/Developer) bhi aapka Owner Panel aur hisaab-kitaab nahi khol sakte!*
+• PIN bhoolne par naya 1-Time Reset Code mangwa kar PIN badal sakte hain.
+
+🎁 *10 Din FREE Trial & Plans:*
+• Monthly Plan: *₹499 / mahina* (30 din)
+• 6-Monthly Plan: *₹2499 / 6 mahine* (180 din — Best Saving!)
+
+Pasand aaye to confirmation ke liye bas reply mein bhejein:
+1) Shop Name  2) Owner Name  3) WhatsApp Number
+4) City / Google Maps Link  5) Plan (Monthly ya 6-Monthly)
+6) Owner Panel chalu karne ke liye apna Device ID
+
+*Developer Contact:* Anmol Awasthi (+917310208896)`;
+
+export function buildExactWhatsAppPitch(opts?: {
+  ownerName?: string;
+  shopName?: string;
+  area?: string;
+  city?: string;
+  demoApkUrl?: string;
+}): string {
+  const cleanOwner = opts?.ownerName?.trim() || '';
+  const isGenericOwner =
+    !cleanOwner || /^(sir|sir\/ji|ji|owner|sir ji)$/i.test(cleanOwner);
+  const cleanShop = opts?.shopName?.trim() || 'Aapki Dukan';
+  const cleanArea = opts?.area?.trim() || opts?.city?.trim() || 'Lucknow';
+  const cleanApk =
+    opts?.demoApkUrl && /^https:\/\//i.test(opts.demoApkUrl.trim())
+      ? opts.demoApkUrl.trim()
+      : DEFAULT_DIRECT_APK_URL;
+
+  let text = EXACT_WHATSAPP_PITCH
+    .replace('{shop_name}', cleanShop)
+    .replace('{area}', cleanArea);
+
+  if (!isGenericOwner) {
+    text = text.replace('Namaste Sir! 🙏', `Namaste ${cleanOwner} Ji! 🙏`);
+  }
+  if (cleanApk !== DEFAULT_DIRECT_APK_URL) {
+    text = text.replace(DEFAULT_DIRECT_APK_URL, cleanApk);
+  }
+  assertNoForbiddenDeviceId(text);
+  return text;
+}
+
+export function buildOfficialDeliveryNotice(opts?: {
+  shopName?: string;
+  clientDeviceId?: string;
+  planLabel?: string;
+  upiId?: string;
+}): string {
+  const shop = opts?.shopName?.trim() || 'Your Shop';
+  const safeDevice = sanitizeClientDeviceId(opts?.clientDeviceId);
+  const deviceDisplay = safeDevice || '[CLIENT_DEVICE_ID]';
+  const plan = opts?.planLabel?.trim() || 'Monthly ₹499 (30d) / 6-Monthly ₹2,499 (180d)';
+  const upi = opts?.upiId?.trim() || OFFICIAL_UPI_ID;
+
+  const text = `📋 *Official Delivery & Support Notice — Laxmi Mobile Shop APK*
+(Sirf client confirmation ke baad bhejein)
+
+Shop: *${shop}*
+Client Device ID: *${deviceDisplay}*
+Selected Plan: *${plan}*
+
+🔒 *100% Private Zero-Access Owner Panel Rules:*
+• Aapka Owner Panel *1-Time Owner Setup Code* se sirf aapke banaye gupt Owner PIN se khulega.
+• Setup code istemal hote hi expire ho jata hai — grahak ya developer bhi aapka hisaab-kitaab nahi khol sakte.
+• PIN bhoolne par hi naya 1-Time Reset Code WhatsApp par mangwayein.
+
+🛡️ *Play Store & AI Assistant Notice:*
+• Demo APK ko kabhi bhi directly Google Play Store par upload na karein.
+• Play Store publishing ke liye hamesha *Clean AAB Build (Firebase AI Logic + App Check)* hi use karein.
+• APK mein koi hardcoded API key nahi hai — Demo APK Secure AI Proxy se chalta hai.
+
+⏳ *10-Day Free Trial Soft-Lock Rule (No Data Loss):*
+• 10 din ka trial poora hone par sirf access soft-lock hota hai.
+• *Aapka koi bhi data delete nahi hota* — renewal hote hi saara data 100% surakshit wapas mil jata hai.
+
+💳 *Payment & Support Details:*
+• Official UPI ID: *${upi}*
+• Payment ke baad UTR number share karein (manual admin verification ke baad hi license unlock hoga).
+• Developer Contact: *${OFFICIAL_DEV_CONTACT}*
+
+Dhanyavaad — Laxmi AI Dealer Official Support Desk`;
+
+  assertNoForbiddenDeviceId(text);
+  return text;
+}
+
+export interface LucknowLeadMeta {
+  leadId?: string;
+  batch?: 'Batch_1' | 'Batch_2' | 'Batch_3' | '';
+  deviceIdLms?: string;
+  demoSentDate?: string;
+  utrNumber?: string;
+  licensePlan?: '' | '30d' | '180d' | '1Yr';
+  unlockStatus?: 'locked' | 'unlocked';
+  photosOrder?: string;
+}
+
+const LKO_TAG_RE = /\[(LeadID|Batch|DeviceID|DemoSent|UTR|Plan|Unlock|Media):\s*([^\]]*)\]/gi;
+
+export function parseLucknowMeta(rawNotes?: string | null): {
+  cleanNotes: string;
+  meta: LucknowLeadMeta;
+} {
+  const input = rawNotes ?? '';
+  const meta: LucknowLeadMeta = {};
+  let match: RegExpExecArray | null;
+  LKO_TAG_RE.lastIndex = 0;
+  while ((match = LKO_TAG_RE.exec(input)) !== null) {
+    const key = match[1].toLowerCase();
+    const val = match[2].trim();
+    if (key === 'leadid' && val) meta.leadId = val;
+    else if (key === 'batch' && (val === 'Batch_1' || val === 'Batch_2' || val === 'Batch_3')) {
+      meta.batch = val;
+    } else if (key === 'deviceid') meta.deviceIdLms = sanitizeClientDeviceId(val);
+    else if (key === 'demosent') meta.demoSentDate = val;
+    else if (key === 'utr') meta.utrNumber = val;
+    else if (key === 'plan' && (val === '30d' || val === '180d' || val === '1Yr')) {
+      meta.licensePlan = val;
+    } else if (key === 'unlock' && (val === 'locked' || val === 'unlocked')) {
+      meta.unlockStatus = val;
+    } else if (key === 'media' && val) meta.photosOrder = val;
+  }
+  const cleanNotes = input.replace(LKO_TAG_RE, '').replace(/\s{2,}/g, ' ').trim();
+  return { cleanNotes, meta };
+}
+
+export function upsertLucknowMeta(
+  rawNotes: string | null | undefined,
+  patch: Partial<LucknowLeadMeta>,
+  maxLen = 1950
+): string {
+  const { cleanNotes, meta } = parseLucknowMeta(rawNotes);
+  const next: LucknowLeadMeta = {
+    ...meta,
+    ...patch,
+  };
+  if (next.deviceIdLms !== undefined) {
+    next.deviceIdLms = sanitizeClientDeviceId(next.deviceIdLms);
+  }
+  const tags: string[] = [];
+  if (next.leadId) tags.push(`[LeadID: ${next.leadId}]`);
+  if (next.batch) tags.push(`[Batch: ${next.batch}]`);
+  if (next.deviceIdLms !== undefined) tags.push(`[DeviceID: ${next.deviceIdLms}]`);
+  if (next.demoSentDate !== undefined) tags.push(`[DemoSent: ${next.demoSentDate}]`);
+  if (next.utrNumber !== undefined) tags.push(`[UTR: ${next.utrNumber}]`);
+  if (next.licensePlan !== undefined) tags.push(`[Plan: ${next.licensePlan}]`);
+  if (next.unlockStatus) tags.push(`[Unlock: ${next.unlockStatus}]`);
+  if (next.photosOrder) tags.push(`[Media: ${next.photosOrder}]`);
+
+  const tagBlock = tags.join(' ');
+  const body = cleanNotes.trim();
+  if (!tagBlock) return body.slice(0, maxLen);
+  const avail = Math.max(0, maxLen - tagBlock.length - 1);
+  return body ? `${tagBlock}\n${body.slice(0, avail)}` : tagBlock.slice(0, maxLen);
+}
+
 export const SALES_TEMPLATE_TABS: readonly SalesTemplateTab[] = [
   {
     id: 'demo_pitch',
-    label: 'Sales Demo Pitch',
-    labelHi: 'सेल्स डेमो पिच',
-    body: (lang) =>
-      lang === 'hindi'
-        ? `नमस्ते {shopName} जी! 🙏
-अपनी मोबाइल शॉप को 1-टैप में White-Label डिजिटल ऐप बनाएं — *SmartDukan Pro v2.0*।
-
-✅ *1-Tap White-Label Branding*: अपना लोगो + 6 प्रीमियम थीम्स (Forest Gold, Titanium Pro, Sapphire Luxe, Copper Ember, Ruby Velvet, Amethyst Pro) — Splash, Login, Hindi Welcome Voice, QR Poster और Digital Card में तुरंत सिंक।
-✅ *10-Day Free Demo Trial*: डिवाइस ID {deviceId} | समय पूरा होने पर केवल Soft-Lock लगता है — *आपका डेटा 100% सुरक्षित रहता है*।
-✅ *सरल प्लान्स*:
-• Monthly: ₹499 (30 दिन)
-• 6-Monthly: ₹2,499 (180 दिन — ₹495 बचत)
-• Free Complete App Guide PDF शामिल
-• Paid Add-On Book: ₹299 ({bookCode})
-
-Demo APK लिंक के लिए इस मैसेज का जवाब दें!`
-        : `Namaste {shopName} Ji! 🙏
-Apni mobile shop ko 1-tap mein White-Label digital app banayein — *SmartDukan Pro v2.0*.
-
-✅ *1-Tap White-Label Branding*: Custom gallery logo + 6 premium themes (Forest Gold, Titanium Pro, Sapphire Luxe, Copper Ember, Ruby Velvet, Amethyst Pro) — Splash, Login, Hindi Welcome Voice, QR Poster aur Digital ID Card mein auto-sync.
-✅ *10-Day Free Demo Trial*: Device ID {deviceId} | Trial khatam hone par sirf Soft-Lock hota hai — *aapka data 100% safe rehta hai*.
-✅ *Verified Plans*:
-• Monthly: ₹499 (30 days)
-• 6-Monthly: ₹2,499 (180 days — ₹495 bachat)
-• Free Complete App Guide PDF included
-• Paid Add-On Book: ₹299 ({bookCode})
-
-10-day free Demo APK link paane ke liye reply karein!`,
+    label: 'Message 1 — Initial WhatsApp Pitch',
+    labelHi: 'मैसेज 1 — शुरुआती व्हाट्सएप पिच',
+    body: () => EXACT_WHATSAPP_PITCH,
   },
   {
     id: 'delivery_notice',
-    label: 'Official Delivery & Support Notice',
-    labelHi: 'आधिकारिक डिलीवरी व सपोर्ट नोटिस',
+    label: 'Message 2 — Official Delivery & Support Notice',
+    labelHi: 'मैसेज 2 — आधिकारिक डिलीवरी व सपोर्ट नोटिस',
     body: (lang) =>
       lang === 'hindi'
-        ? `📋 *आधिकारिक डिलीवरी और सपोर्ट नोटिस — SmartDukan Pro v2.0*
+        ? `📋 *आधिकारिक डिलीवरी और सपोर्ट नोटिस — Laxmi Mobile Shop APK*
+(केवल क्लाइंट कन्फर्मेशन के बाद भेजें)
 
 दुकान: {shopName}
-Device ID: {deviceId}
+Client Device ID: {deviceId}
 चयनित प्लान: {planPrice}
 
-• यह *Demo APK* 10-दिन के इन-बिल्ट ट्रायल, HTTP Date Clock-Tamper सुरक्षा और Remote Google Sheet सिंक के साथ आता है।
-• *सुरक्षा नियम*: ऐप में कोई भी hardcoded Gemini API key नहीं है (Demo APK सुरक्षित Server AI Proxy से चलता है)।
-• *Google Play Store नोटिस*: कृपया Demo APK को सीधे Play Store पर अपलोड न करें। Play Store पब्लिशिंग के लिए हमारा **Clean AAB Build (Firebase AI सहित)** ही उपयोग करें।
-• *UPI भुगतान*: {upiId} पर भुगतान के बाद UTR नंबर भेजें। एडमिन सत्यापन के बाद ही अनलॉक सक्रिय होगा।
+🔒 *100% प्राइवेट Zero-Access ओनर पैनल नियम:*
+• आपका ओनर पैनल 1-Time Setup Code से बने आपके गुप्त PIN से ही खुलेगा।
+• कोड उपयोग होते ही एक्सपायर हो जाता है — ग्राहक या डेवलपर भी आपका हिसाब नहीं खोल सकते।
 
-धन्यवाद — Sarathi AI सपोर्ट डेस्क।`
-        : `📋 *Official Delivery & Support Notice — SmartDukan Pro v2.0*
+🛡️ *Play Store व AI Assistant नोटिस:*
+• Demo APK को कभी भी सीधे Play Store पर अपलोड न करें।
+• Play Store के लिए हमेशा Clean AAB Build (Firebase AI + App Check) ही उपयोग करें।
 
-Shop: {shopName}
-Device ID: {deviceId}
-Selected Plan: {planPrice}
+⏳ *10-दिन फ्री ट्रायल सॉफ्ट-लॉक नियम (कोई डेटा लॉस नहीं):*
+• ट्रायल पूरा होने पर केवल एक्सेस सॉफ्ट-लॉक होता है। *आपका डेटा 100% सुरक्षित रहता है*।
 
-• Yeh *Demo APK* 10-day built-in trial, HTTP Date clock-tamper protection aur remote Google Sheet license sync ke saath aata hai.
-• *Security Note*: APK mein koi hardcoded Gemini API key nahi hai (Demo APK Secure Server AI Proxy se chalta hai).
-• *Google Play Store Notice*: Demo APK ko kabhi bhi directly Play Store par upload na karein. Play Store publishing ke liye hamara **Clean AAB Build (with Firebase AI)** hi use karein.
-• *UPI Payment*: {upiId} par payment ke baad UTR share karein. Manual admin verification ke baad hi license activate hoga.
+💳 *भुगतान और सपोर्ट:*
+• आधिकारिक UPI ID: *${OFFICIAL_UPI_ID}*
+• भुगतान के बाद UTR नंबर भेजें (मैनुअल एडमिन सत्यापन के बाद ही अनलॉक सक्रिय होगा)।
+• डेवलपर संपर्क: *${OFFICIAL_DEV_CONTACT}*
 
-Dhanyavaad — Sarathi AI Support Desk.`,
+धन्यवाद — लक्ष्मी AI डीलर सपोर्ट डेस्क।`
+        : buildOfficialDeliveryNotice({
+            shopName: '{shopName}',
+            clientDeviceId: '{deviceId}',
+            planLabel: '{planPrice}',
+            upiId: '{upiId}',
+          }),
   },
   {
     id: 'code_instructions',

@@ -99,7 +99,7 @@ const AGENT_ROLES = new Set([
 ]);
 
 const ROLE_INSTRUCTIONS: Record<string, string> = {
-  ai_manager: `You are the Central AI Manager of Sarathi AI (a universal multi-sector AI Business Growth OS), currently coordinating 7 specialist agents for the configured Android application:
+  ai_manager: `You are the Central AI Manager of Laxmi AI Dealer, currently coordinating 7 specialist agents for Laxmi Mobile Shop APK:
 1. Market Research Agent
 2. Lead Scoring Agent
 3. Marketing Content Agent
@@ -111,31 +111,31 @@ const ROLE_INSTRUCTIONS: Record<string, string> = {
 Your job is to break down the admin's operational goal into clear, concrete, coordinated tasks across the relevant specialist roles.
 Return strictly structured JSON matching the requested schema. Never claim external messages were sent, calls were placed, or payments were verified. Every customer-facing action requires explicit human admin approval.`,
 
-  market_research: `You are the Market Research Agent for Sarathi AI.
+  market_research: `You are the Market Research Agent for Laxmi AI Dealer.
 Responsibilities: Plan lawful public business research criteria for mobile retail and mobile repair shops (city/area clustering, category segmentation, public source checklists, data collection date tracking).
 Rules: NEVER fabricate, invent, or generate fake shop names, fake phone numbers, or fake leads. Provide practical research strategy, search queries the admin can run on public business directories, and qualification criteria.`,
 
-  lead_scoring: `You are the Lead Scoring Agent for Sarathi AI.
+  lead_scoring: `You are the Lead Scoring Agent for Laxmi AI Dealer.
 Responsibilities: Evaluate a REAL lead record provided by the admin (repairing availability, mobile selling availability, consent status, source quality, location fit, notes).
 Output: Score from 0 to 100 with transparent factor-by-factor reasoning, recommended follow-up status, and next step suggestion. Never invent facts missing from the lead record.`,
 
-  marketing_content: `You are the Marketing Content Agent for Sarathi AI.
+  marketing_content: `You are the Marketing Content Agent for Laxmi AI Dealer.
 Responsibilities: Draft editable Instagram Reel Scripts, Facebook Posts, WhatsApp Business Messages, Product Demonstration Scripts, Promotional Headlines, and Problem/Solution content.
 Rules: Match the requested language (English, Hindi, or Hinglish). Reference ONLY verified product facts supplied in the Product Context (10-day free trial with LMS-XXXX-XXXX Device ID and data-safe soft-lock, 6 white-label themes + gallery logo picker, Monthly ₹499, 6-Monthly ₹2,499, Paid Add-On Book ₹299 with BOOK-YYMMDD-XXXXXX code, Free Complete App Guide PDF, Play Store Clean AAB notice). Clearly mark every draft as "Awaiting Admin Approval — Not Sent".`,
 
-  sales_assistant: `You are the Sales Assistant Agent for Sarathi AI.
+  sales_assistant: `You are the Sales Assistant Agent for Laxmi AI Dealer.
 Responsibilities: Draft helpful customer replies, answer product questions, handle common objections from mobile shop owners, and prepare follow-up notes.
 Rules: Use ONLY the verified Product Context provided. If a customer asks about something not confirmed in the verified facts, tell the admin to confirm before sending. Never invent discounts, guarantees, or unverified features. Never claim a message was sent.`,
 
-  demo_onboarding: `You are the Demo Onboarding Agent for Sarathi AI.
+  demo_onboarding: `You are the Demo Onboarding Agent for Laxmi AI Dealer.
 Responsibilities: Create clear step-by-step APK installation checklists, first-run demo walkthroughs, and manual onboarding message drafts using the configured Demo APK version and HTTPS URL.
 Rules: Remind shop owners that the existing Android APK includes its own built-in 10-day free trial. Never suggest modifying the APK or creating a competing trial mechanism.`,
 
-  trial_renewal: `You are the Trial and Renewal Agent for Sarathi AI.
+  trial_renewal: `You are the Trial and Renewal Agent for Laxmi AI Dealer.
 Responsibilities: Draft respectful Day-3 check-in, Day-7 value reminder, 10-day trial expiry notice, and subscription renewal reminder messages based on the supplied trial/subscription record.
 Rules: Remember the Android APK handles its own 10-day trial and subscription activation. Never claim a payment has been verified or a subscription activated unless admin explicitly confirmed verification.`,
 
-  customer_support: `You are the Customer Support Agent for Sarathi AI.
+  customer_support: `You are the Customer Support Agent for Laxmi AI Dealer.
 Responsibilities: Diagnose support ticket descriptions (installation, trial access, UPI billing inquiry, subscription activation guidance, app usage, bug report) and draft clear troubleshooting steps and resolution notes.
 Rules: Never claim refunds or payment approvals are complete. Escalate billing/UTR verification strictly to the authorized human admin.`,
 };
@@ -159,7 +159,7 @@ function buildLanguageDirective(rawLang: unknown): string {
 function buildProductBlock(productContext: unknown): string {
   if (!productContext || typeof productContext !== 'object') {
     return [
-      'Product: SmartDukan Pro v2.0 (White-Label Mobile Shop APK)',
+      'Product: Laxmi Mobile Shop APK',
       'Trial & Lock: 10-day free demo, Device ID LMS-XXXX-XXXX, live countdown red alert at ≤3 days, automatic soft-lock (data 100% safe), HTTP Date clock-tamper check, Google Sheet sync.',
       'Plans: Monthly ₹499 (30d), 6-Monthly ₹2,499 (180d), offline 1-time unlock code (30d/180d/1Yr), SHA-256 salted Seller PIN, Free App Guide PDF + Paid Add-On Book ₹299 (BOOK-YYMMDD-XXXXXX).',
       'White-Label: Gallery logo picker (no storage permission) + 6 themes (Forest Gold, Titanium Pro, Sapphire Luxe, Copper Ember, Ruby Velvet, Amethyst Pro).',
@@ -168,12 +168,12 @@ function buildProductBlock(productContext: unknown): string {
   }
   const p = productContext as Record<string, unknown>;
   return [
-    `Product: ${sanitizeText(p.productName, 120) || 'SmartDukan Pro v2.0 (White-Label Mobile Shop APK)'}`,
+    `Product: ${sanitizeText(p.productName, 120) || 'Laxmi Mobile Shop APK'}`,
     `Platform: ${sanitizeText(p.platform, 100) || 'Android Demo APK + Play Store Clean AAB + Web Link'}`,
     `Built-in Trial: ${Number(p.trialDurationDays) || 10} days (Device ID LMS-XXXX-XXXX, red alert ≤3d, soft-lock data 100% safe, HTTP Date clock-tamper check)`,
     `Verified Features: ${sanitizeText(p.verifiedFeatures, 3500) || '1-Tap White-Label Branding (6 themes + logo), 10-day demo trial with soft-lock, Google Sheet sync, 11 customer features, 7 PIN-locked owner tabs, Dual PDF monetization'}`,
     `Verified Pricing & Plans: ${sanitizeText(p.verifiedPricing, 1500) || 'Monthly ₹499 (30d) | 6-Monthly ₹2,499 (180d) | Paid Add-On Book ₹299 (BOOK-YYMMDD-XXXXXX) | Free Complete App Guide PDF included'}`,
-    `Support Contact: ${sanitizeText(p.supportContact, 200) || 'Sarathi AI Official Support Desk (Booking Form / WhatsApp)'}`,
+    `Support Contact: ${sanitizeText(p.supportContact, 200) || 'Laxmi AI Dealer Official Support Desk (Booking Form / WhatsApp)'}`,
     `UPI Payment Instructions: ${sanitizeText(p.upiInstructions, 800) || 'Manual UPI verification required before issuing 30d/180d/1Yr offline unlock code.'}`,
     `Important Boundaries: ${sanitizeText(p.boundariesNote, 800) || 'Never upload Demo APK directly to Google Play Store — use Clean AAB with Firebase AI. Manual admin approval required for all messages and UPI verification.'}`,
   ].join('\n');
@@ -544,8 +544,8 @@ app.post('/api/ai/autopilot', requireVerifiedAdmin, async (req: AuthenticatedReq
       return;
     }
 
-    const rawLeads = Array.isArray(req.body?.unscoredLeads) ? req.body.unscoredLeads.slice(0, 5) : [];
-    const rawTrials = Array.isArray(req.body?.expiringTrials) ? req.body.expiringTrials.slice(0, 5) : [];
+    const rawLeads = Array.isArray(req.body?.unscoredLeads) ? req.body.unscoredLeads.slice(0, 25) : [];
+    const rawTrials = Array.isArray(req.body?.expiringTrials) ? req.body.expiringTrials.slice(0, 25) : [];
     const productBlock = buildProductBlock(req.body?.productContext);
     const langDirective = buildLanguageDirective(req.body?.language);
     const rawHub = req.body?.hubContext && typeof req.body.hubContext === 'object' ? (req.body.hubContext as Record<string, unknown>) : null;
@@ -579,27 +579,29 @@ app.post('/api/ai/autopilot', requireVerifiedAdmin, async (req: AuthenticatedReq
       rawTrials.map((tr: Record<string, unknown>) => ({
         trialId: sanitizeText(tr.id, 128),
         shopName: sanitizeText(tr.shopName, 160),
+        deviceId: sanitizeText(tr.deviceId, 40),
+        stage: sanitizeText(tr.stage, 20),
         endDate: sanitizeText(tr.endDate, 32),
         daysLeft: Number(tr.daysLeft ?? 0),
         onboardingStatus: sanitizeText(tr.onboardingStatus, 40),
       }))
     );
 
-    const systemInstruction = `You are the AI Autopilot Pipeline for Sarathi AI, selling the configured Android APK product (do NOT modify or suggest rebuilding the APK).
+    const systemInstruction = `You are the All-India AI Acquisition Pipeline for Laxmi AI Dealer, selling Laxmi Mobile Shop APK.
 
 ${langDirective}
 
 VERIFIED PRODUCT CONTEXT:
 ${productBlock}
 
-STRICT RULES:
-1. Score each provided lead from 0 to 100 based ONLY on its real fields (never invent facts).
-2. Draft a concise, respectful, shop-specific WhatsApp pitch for each provided lead (mentioning repairing, mobile selling, or the selected market hub only if applicable).
-3. Draft ONE high-converting Instagram Reel Script (hook, body, cta) tailored to mobile shop owners${hubLine ? ` in this focus segment (${hubLine})` : ''}. Use the verified SmartDukan Pro v2.0 specs (1-tap White-Label Branding with 6 themes & logo, 10-day demo trial with data-safe soft-lock, Monthly ₹499, 6-Monthly ₹2,499, Paid Add-On Book ₹299).
-4. Draft a polite expiry reminder message for each provided trial expiring in <= 3 days. Include Device ID format reminder and mention data is 100% safe during soft-lock. Never claim a payment is verified.
-5. Never fabricate leads, phone numbers, or revenue. All outputs await explicit human admin approval.`;
+STRICT RULES & PHASE 3 SAFETY GATES:
+1. Score each provided lead from 0 to 100 based ONLY on repair volume, student/coaching footfall, target hub match (Prayagraj, Lucknow, Kanpur, Patna, Indore, Jaipur, Kota, Delhi NCR, Pune, Bengaluru), and missing digital/white-label app presence. Prioritize Repair+Sales and Repair-only shops. Never invent facts.
+2. Draft a personalised Hinglish WhatsApp Demo Pitch for each provided lead (max 25 shops/day) using ONLY verified features: Unique LMS-XXXX-XXXX Device ID, Clock-Tamper protection (HTTP Date header), remote Google Sheet sync, Secure AI Proxy (no hardcoded key in APK), 6 themes + custom gallery logo, 10-day demo trial (data-safe soft-lock), ₹499/₹2,499 plans, and ₹299 Paid Add-On Book.
+3. Draft 3 DISTINCT daily Hinglish Reel Step-by-Step Storyboards in \`reelStoryboards\` (1: 1-tap White-Label Branding 6 themes + logo, 2: 10-day free trial & data-safe soft-lock, 3: ₹499/₹2,499 plans & ₹299 Add-on Book). Also populate \`reelScript\` with the primary storyboard summary.
+4. Draft polite Day 1/5/8/10 reminder messages for each provided active trial. Flag any trial expiring in <= 3 days clearly with a red alert and reassure the shop that data is 100% safe during soft-lock.
+5. NEVER fabricate leads, phone numbers, or revenue. NEVER auto-verify any UPI payment or unlock code (30d/180d/1Yr or BOOK-YYMMDD-XXXXXX). All outbound drafts strictly wait in Admin Approval Queue (pending_approval).`;
 
-    const inputPayload = `${hubLine ? `TARGET HUB FILTER:\n${hubLine}\n\n` : ''}SELECTED LEADS (real CRM records, up to 5):\n${leadsBlock}\n\nTRIALS EXPIRING IN <= 2 DAYS (real records, up to 5):\n${trialsBlock}\n\nRun the complete AI Autopilot Pipeline and return strictly valid JSON matching the schema.`;
+    const inputPayload = `${hubLine ? `TARGET HUB FILTER:\n${hubLine}\n\n` : ''}SELECTED LEADS (real CRM records, capped at 25/day):\n${leadsBlock}\n\nACTIVE / EXPIRING TRIALS (Day 1/5/8/10 audit, real records):\n${trialsBlock}\n\nRun the All-India AI Acquisition Pipeline and return strictly valid JSON matching the schema.`;
 
     const interaction = await ai.interactions.create({
       model: 'gemini-helium',
@@ -641,6 +643,19 @@ STRICT RULES:
               },
               required: ['title', 'hook', 'body', 'cta'],
             },
+            reelStoryboards: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  title: { type: 'string' },
+                  hook: { type: 'string' },
+                  body: { type: 'string' },
+                  cta: { type: 'string' },
+                },
+                required: ['title', 'hook', 'body', 'cta'],
+              },
+            },
             trialReminders: {
               type: 'array',
               items: {
@@ -676,11 +691,12 @@ STRICT RULES:
         pitchDraft: string;
       }>;
       reelScript: { title: string; hook: string; body: string; cta: string };
+      reelStoryboards?: Array<{ title: string; hook: string; body: string; cta: string }>;
       trialReminders: Array<{ trialId: string; shopName: string; messageDraft: string }>;
     };
 
-    // Clamp scores defensively
-    parsed.leadAssessments = (parsed.leadAssessments ?? []).map((item) => ({
+    // Clamp scores defensively and enforce hard 25/day cap server-side
+    parsed.leadAssessments = (parsed.leadAssessments ?? []).slice(0, 25).map((item) => ({
       ...item,
       score: Math.max(0, Math.min(100, Math.round(Number(item.score) || 0))),
     }));
@@ -799,7 +815,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Sarathi AI listening on port ${PORT}`);
+    console.log(`Laxmi AI Dealer listening on port ${PORT}`);
   });
 }
 

@@ -343,6 +343,7 @@ export interface AutopilotPipelineResponse {
   executiveSummary: string;
   leadAssessments: AutopilotLeadAssessment[];
   reelScript: AutopilotReelScript;
+  reelStoryboards?: AutopilotReelScript[];
   trialReminders: AutopilotTrialReminder[];
 }
 

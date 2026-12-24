@@ -57,6 +57,7 @@ import {
   ECOMMERCE_COMPARISON,
 } from '../lib/showcaseData';
 import { inputClass } from './ui/Shared';
+import { shouldMountSlide, useSwipeSlide } from '../lib/useSwipeSlide';
 import type { BookingRequestType, PublicStoreConfig } from '../types';
 
 interface PublicShowcasePageProps {
@@ -475,7 +476,6 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
     supportNote: 'Official Support Desk · UPI & Manual UTR Verification',
   });
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const touchStartX = useRef<number | null>(null);
 
   const heroSlides = APP_OVERVIEW_SLIDES;
   const safeSceneIdx = sceneIdx % heroSlides.length;
@@ -492,13 +492,14 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
       .catch(() => {});
   }, []);
 
-  useEffect(() => {
-    if (!playing || storeConfig.heroVideoUrl || heroSlides.length <= 1) return;
-    const timer = window.setInterval(() => {
-      setSceneIdx((prev) => (prev + 1) % heroSlides.length);
-    }, 6500);
-    return () => window.clearInterval(timer);
-  }, [playing, storeConfig.heroVideoUrl, heroSlides.length]);
+  const { swipeHandlers: heroSwipeHandlers } = useSwipeSlide({
+    length: heroSlides.length,
+    activeIdx: safeSceneIdx,
+    playing,
+    intervalMs: 6500,
+    disabled: Boolean(storeConfig.heroVideoUrl),
+    onChange: setSceneIdx,
+  });
 
   useEffect(() => {
     if (!videoRef.current) return;
@@ -518,20 +519,6 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
   const prevHeroSlide = () => setSceneIdx((i) => (i - 1 + heroSlides.length) % heroSlides.length);
   const nextHeroSlide = () => setSceneIdx((i) => (i + 1) % heroSlides.length);
 
-  const handleHeroTouchStart = (e: React.TouchEvent<HTMLElement>) => {
-    touchStartX.current = e.touches[0]?.clientX ?? null;
-  };
-  const handleHeroTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
-    if (touchStartX.current === null) return;
-    const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
-    const delta = endX - touchStartX.current;
-    touchStartX.current = null;
-    if (Math.abs(delta) > 45 && !storeConfig.heroVideoUrl) {
-      if (delta < 0) nextHeroSlide();
-      else prevHeroSlide();
-    }
-  };
-
   return (
     <div className="min-h-screen overflow-x-clip bg-transparent text-slate-100">
       {/* Subtle Saffron-White-Green Top Hairline Accent */}
@@ -539,12 +526,12 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
 
       {/* 1. BRAND LOGO & NAVBAR — Placed FIRST at the very top so clients notice immediately */}
       <header className="sticky top-0 z-50 border-b border-gold-500/20 bg-[#060b16]/92 backdrop-blur-lg shadow-[0_6px_28px_rgba(0,0,0,0.4)]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-[74px] flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-4">
           <a href="#top" className="flex items-center gap-3 shrink-0">
             <LaxmiEmblem size={42} />
             <div className="leading-tight">
               <div className="font-display text-lg sm:text-xl font-bold tracking-tight text-white">
-                SARATHI AI
+                LAXMI AI DEALER
               </div>
               <div className="text-[10px] font-semibold tracking-[0.14em] text-[#f0932b] uppercase">
                 {t('Universal Growth OS', 'ऑल-सेक्टर ग्रोथ सिस्टम')}
@@ -651,14 +638,13 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
       {/* 3. Mission Story Slide Bar — Positioned cleanly beneath brand & utility bar */}
       <GlobalMissionSlideBar />
 
-      {/* Hero Wrapper — Opens with animated App Ki Khubiyaan slides on Android & Desktop */}
+      {/* Hero Wrapper — Fits complete slide cleanly inside Preview & Android screens */}
       <section
-        onTouchStart={handleHeroTouchStart}
-        onTouchEnd={handleHeroTouchEnd}
-        className="perspective-stage relative min-h-[76svh] lg:min-h-[82svh] flex flex-col justify-between overflow-hidden touch-pan-y bg-[#060b16]/45"
+        {...heroSwipeHandlers}
+        className="perspective-stage relative min-h-[380px] sm:min-h-[430px] lg:min-h-[min(calc(100vh-160px),560px)] flex flex-col justify-between overflow-hidden touch-pan-y select-none bg-[#060b16]/45"
       >
         {/* Background Video (Admin-configured MP4) OR App Overview Cinema Reel */}
-        <div className="absolute inset-0 z-0 overflow-hidden">
+        <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
           {storeConfig.heroVideoUrl ? (
             <video
               ref={videoRef}
@@ -668,18 +654,22 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
               muted
               loop
               playsInline
-              className="w-full h-full object-cover object-center"
+              className="pointer-events-none w-full h-full object-cover object-[center_22%]"
             />
           ) : (
             heroSlides.map((slide, idx) => {
+              if (!shouldMountSlide(idx, safeSceneIdx, heroSlides.length)) return null;
               const isActive = idx === safeSceneIdx;
               return (
                 <img
                   key={slide.id}
                   src={slide.image}
                   alt={slide.imageAlt}
+                  draggable={false}
+                  decoding="async"
+                  loading={isActive ? 'eager' : 'lazy'}
                   referrerPolicy="no-referrer"
-                  className={`absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-1000 select-none ${
+                  className={`pointer-events-none absolute inset-0 w-full h-full object-cover object-[center_22%] transition-opacity duration-700 select-none ${
                     isActive ? 'opacity-100' : 'opacity-0'
                   } ${isActive && playing ? slide.kbClass : ''}`}
                 />
@@ -689,17 +679,17 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
           {/* Lighter cinematic scrim so all AI-generated photos shine vividly */}
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-r from-[#040914]/78 via-[#071124]/38 to-transparent"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#040914]/78 via-[#071124]/38 to-transparent"
           />
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-t from-obsidian/92 via-[#061022]/15 to-[#050810]/55"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-obsidian/92 via-[#061022]/15 to-[#050810]/55"
           />
         </div>
 
         {/* Slide 1 — Opening Hero: Hamare Dwarah Banaye Gaye App Ki Khubiyaan (Zero filter clutter!) */}
         <div id="top" className="relative z-20 flex-1 flex items-end">
-          <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-16 sm:pt-24 pb-5 space-y-4">
+          <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-8 sm:pt-12 pb-3 sm:pb-4 space-y-3">
             {/* Minimal 3D Headline + 3 Short Glass Pills */}
             <div key={activeSlide.id} className="animate-card-3d-enter space-y-3">
               <div className="flex flex-wrap items-center gap-2">
@@ -714,7 +704,7 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
                 </span>
               </div>
 
-              <h1 className="font-display text-3xl sm:text-5xl lg:text-[3.5rem] font-semibold tracking-tight leading-[1.06] text-white drop-shadow-[0_2px_16px_rgba(0,0,0,0.65)] max-w-3xl">
+              <h1 className="font-display text-2xl sm:text-4xl lg:text-5xl font-semibold tracking-tight leading-[1.08] text-white drop-shadow-[0_2px_16px_rgba(0,0,0,0.65)] max-w-3xl">
                 {lang === 'hindi' ? activeSlide.titleHi : activeSlide.title}
               </h1>
 
@@ -757,7 +747,7 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
         </div>
 
         {/* Bottom Progress Bars + Prev/Next + Play/Pause (Swipeable on Android!) */}
-        <div className="relative z-20 max-w-7xl mx-auto w-full px-4 sm:px-6 pb-6 flex items-center justify-between gap-4">
+        <div className="relative z-20 max-w-7xl mx-auto w-full px-4 sm:px-6 pb-3 flex items-center justify-between gap-4">
           <div className="flex items-center gap-1.5 sm:gap-2 flex-1 max-w-md">
             {!storeConfig.heroVideoUrl &&
               heroSlides.map((slide, idx) => {
@@ -788,11 +778,14 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
           <div className="flex items-center gap-1.5 shrink-0">
             {!storeConfig.heroVideoUrl && (
               <>
+                <span className="sm:hidden text-[10px] font-medium text-slate-200/90 whitespace-nowrap pr-0.5">
+                  {t('Swipe ↔', 'स्वाइप ↔')}
+                </span>
                 <button
                   type="button"
                   onClick={prevHeroSlide}
                   aria-label={t('Pichhla slide', 'पिछला स्लाइड')}
-                  className="p-2 rounded-full bg-black/50 hover:bg-black/80 border border-white/20 text-white backdrop-blur-sm transition-colors cursor-pointer"
+                  className="w-10 h-10 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-full bg-black/60 hover:bg-black/85 active:scale-95 border border-white/25 text-white backdrop-blur-sm transition-colors cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
@@ -800,7 +793,7 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
                   type="button"
                   onClick={nextHeroSlide}
                   aria-label={t('Agla slide', 'अगला स्लाइड')}
-                  className="p-2 rounded-full bg-black/50 hover:bg-black/80 border border-white/20 text-white backdrop-blur-sm transition-colors cursor-pointer"
+                  className="w-10 h-10 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-full bg-black/60 hover:bg-black/85 active:scale-95 border border-white/25 text-white backdrop-blur-sm transition-colors cursor-pointer"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -810,17 +803,17 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
               type="button"
               onClick={togglePlaying}
               aria-label={playing ? t('Pause background', 'स्लाइड रोकें') : t('Play background', 'स्लाइड चलाएं')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-black/50 hover:bg-black/80 border border-white/20 text-xs text-white/90 backdrop-blur-sm transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 h-10 sm:h-9 rounded-full bg-black/60 hover:bg-black/85 active:scale-95 border border-white/25 text-xs text-white/95 backdrop-blur-sm transition-colors cursor-pointer whitespace-nowrap"
             >
               {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              <span>{playing ? t('Playing', 'चल रहा है') : t('Paused', 'रुका है')}</span>
+              <span className="hidden sm:inline">{playing ? t('Playing', 'चल रहा है') : t('Paused', 'रुका है')}</span>
             </button>
           </div>
         </div>
 
-        {/* Clickable Visual Thumbnail Strip (10 unique cinema photos — tap any photo!) */}
+        {/* Clickable Visual Thumbnail Strip (compact so entire slide stays above the fold) */}
         {!storeConfig.heroVideoUrl && (
-          <div className="relative z-20 max-w-7xl mx-auto w-full px-4 sm:px-6 pb-5">
+          <div className="relative z-20 max-w-7xl mx-auto w-full px-4 sm:px-6 pb-3.5">
             <div className="flex gap-2 overflow-x-auto pb-1">
               {heroSlides.map((s, i) => {
                 const isActive = i === safeSceneIdx;
@@ -829,7 +822,7 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
                     key={`thumb-${s.id}`}
                     type="button"
                     onClick={() => setSceneIdx(i)}
-                    className={`relative shrink-0 w-24 sm:w-28 h-14 sm:h-16 rounded-lg overflow-hidden border transition-all cursor-pointer ${
+                    className={`relative shrink-0 w-20 sm:w-24 h-11 sm:h-12 rounded-lg overflow-hidden border transition-all cursor-pointer ${
                       isActive
                         ? 'border-gold-400 ring-2 ring-gold-400/50 scale-[1.03]'
                         : 'border-white/15 opacity-70 hover:opacity-100'
@@ -838,6 +831,9 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
                     <img
                       src={s.image}
                       alt={s.imageAlt}
+                      draggable={false}
+                      loading="lazy"
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover object-center"
                     />
@@ -959,7 +955,7 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
               accent="amber"
               kicker="For Shop Owners · Business Growth"
               kickerHi="दुकानदार की समस्या का समाधान और बिज़नेस ग्रोथ"
-              sectionTitle="How SmartDukan Pro Solves Your Problems & Grows Sales"
+              sectionTitle="How Laxmi Mobile Shop APK Solves Your Problems & Grows Sales"
               sectionTitleHi="ऐप से दुकानदार की समस्या कैसे खत्म होगी और बिज़नेस कैसे बढ़ेगा"
               ctaLabel={t('10-Day Free Demo Book Karein', '10-दिन फ्री डेमो बुक करें')}
               onCta={() => openBookingModal('free_trial_demo')}
@@ -1195,8 +1191,8 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
               </h2>
               <p className="mt-3 text-sm text-slate-400 leading-relaxed">
                 {t(
-                  'Sarathi AI har business sector ke liye expandable growth platform hai — abhi isme SmartDukan Pro v2.0 (white-label mobile shop app) module live hai. 15 departments ek connected workflow mein kaam karte hain — zero fake leads, human approval gate ke saath.',
-                  'सारथी AI हर बिज़नेस सेक्टर के लिए विस्तार योग्य ग्रोथ सिस्टम है — अभी इसमें स्मार्टदुकान प्रो v2.0 (अपनी दुकान, अपना नाम वाला मोबाइल शॉप ऐप) मॉड्यूल लाइव है। 15 विभाग एक जुड़े हुए वर्कफ़्लो में काम करते हैं — हर ग्राहक कार्रवाई से पहले एडमिन मंजूरी के साथ।'
+                  'Laxmi AI Dealer har business sector ke liye expandable growth platform hai — abhi isme Laxmi Mobile Shop APK (white-label mobile shop app) module live hai. 15 departments ek connected workflow mein kaam karte hain — zero fake leads, human approval gate ke saath.',
+                  'लक्ष्मी AI डीलर हर बिज़नेस सेक्टर के लिए विस्तार योग्य ग्रोथ सिस्टम है — अभी इसमें लक्ष्मी मोबाइल शॉप APK (अपनी दुकान, अपना नाम वाला मोबाइल शॉप ऐप) मॉड्यूल लाइव है। 15 विभाग एक जुड़े हुए वर्कफ़्लो में काम करते हैं — हर ग्राहक कार्रवाई से पहले एडमिन मंजूरी के साथ।'
                 )}
               </p>
             </div>
@@ -1288,7 +1284,7 @@ export function PublicShowcasePage({ onOpenAdminLogin }: PublicShowcasePageProps
               <LaxmiEmblem size={32} />
               <div>
                 <div className="font-display text-sm font-semibold text-slate-100">
-                  Sarathi AI
+                  Laxmi AI Dealer
                 </div>
                 <div className="text-xs text-slate-400">
                   {t(

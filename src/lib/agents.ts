@@ -116,5 +116,5 @@ export const DEFAULT_PRODUCT_SETTINGS: ProductSettingsRecord = {
   upiInstructions:
     'Manual UPI payment + UTR verification required before activating 30d/180d/1Yr offline unlock code or ₹299 Paid Add-On Book code (BOOK-YYMMDD-XXXXXX). Strict Human Approval Gate.',
   boundariesNote:
-    'Sarathi AI sells the white-label SmartDukan Pro v2.0 APK (no hardcoded Gemini API key; Demo APK uses Secure Server AI Proxy; Play Store publishing requires Clean AAB build with Firebase AI — never upload Demo APK directly to Play Store). Always keep soft-lock data-safe messaging and manual admin approval.',
+    'Laxmi AI Dealer sells the white-label Laxmi Mobile Shop APK (no hardcoded Gemini API key; Demo APK uses Secure Server AI Proxy; Play Store publishing requires Clean AAB build with Firebase AI — never upload Demo APK directly to Play Store). Always keep soft-lock data-safe messaging and manual admin approval.',
 };

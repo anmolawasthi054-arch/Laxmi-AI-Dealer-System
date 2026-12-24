@@ -1,8 +1,11 @@
-import React, { useEffect, useState } from 'react';
-import { Sparkles, CheckCircle2, Plus, Save, MessageCircle, Copy, Check, Wand2, FileText } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Sparkles, CheckCircle2, Plus, Save, MessageCircle, Copy, Check, Wand2, FileText, Trash2, Image as ImageIcon } from 'lucide-react';
 import type { DealerDataset, Priority, ProductSettingsRecord } from '../../types';
 import { buildWhatsAppShareUrl, callAuthorizedApi, formatDateTime, todayISO } from '../../lib/utils';
-import { createRecord, logActivity, saveProductSettings, updateRecord } from '../../lib/firestoreService';
+import { createRecord, deleteRecord, logActivity, saveProductSettings, updateRecord } from '../../lib/firestoreService';
+import { scanDuplicateAndDummyDrafts } from '../../lib/draftCleanup';
+import { sharePitchWithPhotos } from '../../lib/whatsappMediaStore';
+import { WhatsAppMediaKit } from '../WhatsAppMediaKit';
 import { useLanguage } from '../../lib/i18n';
 import {
   SALES_TEMPLATE_TABS,
@@ -20,6 +23,7 @@ import {
   inputClass,
   btnPrimaryClass,
   btnSecondaryClass,
+  btnDangerClass,
 } from '../ui/Shared';
 
 interface SalesViewProps {
@@ -45,6 +49,7 @@ export function SalesView({ data, onChanged }: SalesViewProps) {
     }
   });
   const [copiedTpl, setCopiedTpl] = useState(false);
+  const [mediaShareNotice, setMediaShareNotice] = useState<string | null>(null);
 
   const [shopName, setShopName] = useState('');
   const [leadId, setLeadId] = useState('');
@@ -63,6 +68,12 @@ export function SalesView({ data, onChanged }: SalesViewProps) {
   const [settings, setSettings] = useState<ProductSettingsRecord>(data.productSettings);
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsSaved, setSettingsSaved] = useState(false);
+  const [cleaningConvoDrafts, setCleaningConvoDrafts] = useState(false);
+
+  const convoCleanupItems = useMemo(
+    () => scanDuplicateAndDummyDrafts(data).items.filter((i) => i.kind === 'conversation'),
+    [data]
+  );
 
   useEffect(() => {
     setSettings(data.productSettings);
@@ -158,6 +169,41 @@ export function SalesView({ data, onChanged }: SalesViewProps) {
       status: 'completed',
     });
     await onChanged();
+  };
+
+  const handleDeleteConvo = async (id: string, label: string) => {
+    await deleteRecord('conversations', id);
+    await logActivity({
+      actorType: 'admin',
+      actorName: 'Admin',
+      action: t('Conversation draft deleted', 'बातचीत ड्राफ्ट हटाया गया'),
+      entityType: 'conversations',
+      entityId: id,
+      summary: label.slice(0, 180),
+      status: 'completed',
+    });
+    await onChanged();
+  };
+
+  const handleCleanConvoDrafts = async () => {
+    if (convoCleanupItems.length === 0) return;
+    setCleaningConvoDrafts(true);
+    try {
+      for (const item of convoCleanupItems) {
+        await deleteRecord('conversations', item.id);
+      }
+      await logActivity({
+        actorType: 'admin',
+        actorName: 'Admin',
+        action: t('Duplicate/Dummy WhatsApp drafts removed', 'डुप्लीकेट/डमी व्हाट्सएप ड्राफ्ट हटाए गए'),
+        entityType: 'conversations',
+        summary: `Removed ${convoCleanupItems.length} duplicate/dummy outbound draft(s).`,
+        status: 'completed',
+      });
+      await onChanged();
+    } finally {
+      setCleaningConvoDrafts(false);
+    }
   };
 
   const handleCreateTask = async (e: React.FormEvent) => {
@@ -330,6 +376,43 @@ export function SalesView({ data, onChanged }: SalesViewProps) {
             </div>
           </form>
 
+          {convoCleanupItems.length > 0 && (
+            <div className="rounded-xl border border-rose-500/35 bg-rose-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs text-rose-200">
+                {t(
+                  `${convoCleanupItems.length} duplicate/dummy WhatsApp draft mile hain.`,
+                  `${convoCleanupItems.length} डुप्लीकेट/डमी व्हाट्सएप ड्राफ्ट मिले हैं।`
+                )}
+              </span>
+              <button
+                type="button"
+                disabled={cleaningConvoDrafts}
+                onClick={() => void handleCleanConvoDrafts()}
+                className={btnDangerClass}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>
+                  {cleaningConvoDrafts
+                    ? t('Hat raha hai...', 'हटाया जा रहा है...')
+                    : t('Duplicate/Dummy Hatayein', 'डुप्लीकेट/डमी हटाएं')}
+                </span>
+              </button>
+            </div>
+          )}
+
+          {mediaShareNotice && (
+            <div className="rounded-xl border border-gold-500/35 bg-gold-500/10 px-4 py-2.5 text-xs text-gold-100 flex items-center justify-between gap-3">
+              <span>{mediaShareNotice}</span>
+              <button
+                type="button"
+                onClick={() => setMediaShareNotice(null)}
+                className="underline shrink-0 cursor-pointer"
+              >
+                {t('Band', 'बंद')}
+              </button>
+            </div>
+          )}
+
           {data.conversations.length === 0 ? (
             <EmptyState
               title={t('Abhi koi conversation nahi hai', 'अभी कोई बातचीत दर्ज नहीं है')}
@@ -369,6 +452,15 @@ export function SalesView({ data, onChanged }: SalesViewProps) {
                         <StatusText status={conv.approvalStatus} />
                         <span aria-hidden="true">·</span>
                         <span className="font-mono tabular-nums">{formatDateTime(conv.createdAt)}</span>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteConvo(conv.id, conv.shopName)}
+                          aria-label={t('Delete draft', 'ड्राफ्ट हटाएं')}
+                          title={t('Delete draft', 'ड्राफ्ट हटाएं')}
+                          className="ml-1 p-1 rounded border border-rose-500/30 text-rose-300 hover:bg-rose-950/60"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     </div>
                     <pre className="mt-3 whitespace-pre-wrap text-sm text-slate-200 font-sans leading-relaxed">
@@ -384,6 +476,35 @@ export function SalesView({ data, onChanged }: SalesViewProps) {
                     )}
                     {conv.approvalStatus === 'approved' && conv.direction === 'outbound_draft' && (
                       <div className="mt-3 pt-3 border-t border-slate-800/80 flex flex-wrap justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await sharePitchWithPhotos({
+                              text: conv.messageText,
+                              phone: matchedLead?.contactNumber,
+                              title: conv.shopName,
+                            });
+                            if (res.mode === 'text_only') {
+                              setMediaShareNotice(
+                                t(
+                                  'Pitch copy ho gaya! Photo bhi saath bhejne ke liye Templates tab mein "WhatsApp Pitch Photo Attach Kit" mein photo upload karein.',
+                                  'पिच कॉपी हो गया! फ़ोटो साथ भेजने के लिए टेम्पलेट्स टैब में फ़ोटो अपलोड करें।'
+                                )
+                              );
+                            } else if (res.mode === 'desktop_fallback') {
+                              setMediaShareNotice(
+                                t(
+                                  `${res.photoCount} photo download + pitch copy ho gaya! WhatsApp chat mein attach karke bhej dein.`,
+                                  `${res.photoCount} फ़ोटो डाउनलोड + पिच कॉपी हो गया! WhatsApp में अटैच करके भेजें।`
+                                )
+                              );
+                            }
+                          }}
+                          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium rounded-lg border border-gold-500/40 bg-gold-500/15 text-gold-200 hover:bg-gold-500/25 whitespace-nowrap cursor-pointer"
+                        >
+                          <ImageIcon className="w-4 h-4" />
+                          <span>{t('Photo + Pitch', 'फ़ोटो + पिच')}</span>
+                        </button>
                         {waUrl && (
                           <a
                             href={waUrl}
@@ -434,12 +555,28 @@ export function SalesView({ data, onChanged }: SalesViewProps) {
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
                   {t(
-                    'Verified SmartDukan Pro v2.0 specs ke saath 3 ready templates — dynamic fields bhar kar seedha copy ya WhatsApp share karein.',
-                    'सत्यापित स्मार्टदुकान प्रो v2.0 जानकारी वाले 3 तैयार टेम्पलेट्स — फील्ड भरें और सीधे कॉपी या WhatsApp शेयर करें।'
+                    'Verified Laxmi Mobile Shop APK specs ke saath 3 ready templates — dynamic fields bhar kar seedha copy ya WhatsApp share karein.',
+                    'सत्यापित लक्ष्मी मोबाइल शॉप APK जानकारी वाले 3 तैयार टेम्पलेट्स — फील्ड भरें और सीधे कॉपी या WhatsApp शेयर करें।'
                   )}
                 </p>
               </div>
             </div>
+
+            {/* WhatsApp Photo Attach Kit (3923 / 3925 / 3926 + custom uploads) */}
+            <WhatsAppMediaKit defaultOpen />
+
+            {mediaShareNotice && (
+              <div className="rounded-lg border border-gold-500/35 bg-gold-500/10 px-3.5 py-2 text-xs text-gold-100 flex items-center justify-between gap-3">
+                <span>{mediaShareNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setMediaShareNotice(null)}
+                  className="underline shrink-0 cursor-pointer"
+                >
+                  {t('Band', 'बंद')}
+                </button>
+              </div>
+            )}
 
             {/* 3 Template Sub-Tabs */}
             <div className="flex flex-wrap gap-2">
@@ -584,6 +721,35 @@ export function SalesView({ data, onChanged }: SalesViewProps) {
                 >
                   {copiedTpl ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                   <span>{copiedTpl ? t('Copied!', 'कॉपी हो गया!') : t('1-Tap Copy', '1-टैप कॉपी')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await sharePitchWithPhotos({
+                      text: rendered,
+                      phone: tplPhone,
+                      title: tplShop || 'Laxmi Mobile Shop APK Pitch',
+                    });
+                    if (res.mode === 'text_only') {
+                      setMediaShareNotice(
+                        t(
+                          'Pitch copy ho gaya! Photo bhi saath bhejne ke liye upar "WhatsApp Pitch Photo Attach Kit" mein photo upload karein.',
+                          'पिच कॉपी हो गया! फ़ोटो साथ भेजने के लिए ऊपर "व्हाट्सएप पिच फ़ोटो अटैच किट" में फ़ोटो अपलोड करें।'
+                        )
+                      );
+                    } else if (res.mode === 'desktop_fallback') {
+                      setMediaShareNotice(
+                        t(
+                          `${res.photoCount} photo download ho gaye aur pitch copy ho gaya! WhatsApp chat mein attach karke bhej dein.`,
+                          `${res.photoCount} फ़ोटो डाउनलोड हो गए और पिच कॉपी हो गया! WhatsApp चैट में अटैच करके भेजें।`
+                        )
+                      );
+                    }
+                  }}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-gold-500/45 bg-gold-500/15 text-gold-200 hover:bg-gold-500/25 whitespace-nowrap cursor-pointer"
+                >
+                  <ImageIcon className="w-4 h-4" />
+                  <span>{t('Photo + WhatsApp Share', 'फ़ोटो + WhatsApp शेयर')}</span>
                 </button>
                 {waShareUrl && (
                   <a

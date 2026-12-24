@@ -1,9 +1,10 @@
-import React from 'react';
-import { ShieldCheck, ArrowRight, ArrowLeft, LogOut } from 'lucide-react';
+import React, { useState } from 'react';
+import { ShieldCheck, ArrowRight, ArrowLeft, LogOut, Copy, Check } from 'lucide-react';
 import { LanguageSwitcher, useLanguage } from '../lib/i18n';
 import { LaxmiEmblem, SafetyStatusStrip } from './ui/LaxmiEmblem';
 import { TricolorRibbon, FontSizeControls, TrustStandardsStrip } from './ui/OfficialTrustBar';
 import { GlobalMissionSlideBar } from './GlobalMissionSlideBar';
+import { AI_NEXUS_DARK_BG } from '../lib/showcaseData';
 
 interface LoginScreenProps {
   loading: boolean;
@@ -23,23 +24,36 @@ export function LoginScreen({
   onBackToPublic,
 }: LoginScreenProps) {
   const { t } = useLanguage();
+  const [copiedHost, setCopiedHost] = useState(false);
+  const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
+
+  const handleCopyHost = async () => {
+    if (!currentHost) return;
+    try {
+      await navigator.clipboard.writeText(currentHost);
+      setCopiedHost(true);
+      window.setTimeout(() => setCopiedHost(false), 2000);
+    } catch {
+      // ignore
+    }
+  };
 
   return (
     <div className="min-h-screen flex flex-col bg-[#040914] text-slate-100">
       {/* Subtle Saffron-White-Green Top Hairline Accent */}
       <TricolorRibbon />
 
-      {/* Top Brand Header — SARATHI AI logo & name ALWAYS first at the very top */}
+      {/* Top Brand Header — LAXMI AI DEALER logo & name ALWAYS first at the very top */}
       <header className="relative z-40 border-b border-gold-500/20 bg-[#060b16]/94 backdrop-blur-lg">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <LaxmiEmblem size={40} />
             <div className="leading-tight min-w-0">
               <div className="font-display text-base sm:text-lg font-bold tracking-tight text-white truncate">
-                SARATHI AI
+                LAXMI AI DEALER
               </div>
               <div className="text-[10px] font-semibold tracking-[0.14em] text-[#f0932b] uppercase truncate">
-                {t('Universal Growth OS', 'ऑल-सेक्टर ग्रोथ सिस्टम')}
+                {t('Laxmi Mobile Shop APK', 'लक्ष्मी मोबाइल शॉप APK')}
               </div>
             </div>
           </div>
@@ -70,10 +84,11 @@ export function LoginScreen({
         {/* ENLARGED Full-Bleed AI Nexus Background Image */}
         <div aria-hidden="true" className="absolute inset-0 z-0 overflow-hidden">
           <img
-            src="/src/assets/images/laxmi_ai_nexus_dark_1797943064779.jpg"
+            src={AI_NEXUS_DARK_BG}
             alt=""
+            draggable={false}
             referrerPolicy="no-referrer"
-            className="w-full h-full object-cover object-center scale-105 animate-movie-3d-a opacity-92 select-none"
+            className="pointer-events-none w-full h-full object-cover object-center scale-105 animate-movie-3d-a opacity-92 select-none"
           />
           {/* Rich deep-navy + radial gold aura so the hub & 7 agent nodes glow clearly behind the card */}
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(240,147,43,0.14)_0%,rgba(6,13,28,0.48)_55%,rgba(3,7,18,0.82)_100%)]" />
@@ -132,7 +147,7 @@ export function LoginScreen({
             )}
 
             {error && (
-              <div className="mt-5 rounded-lg border border-rose-500/45 bg-rose-950/60 p-3.5 text-xs text-rose-100">
+              <div className="mt-5 rounded-lg border border-rose-500/45 bg-rose-950/60 p-3.5 text-xs text-rose-100 whitespace-pre-line break-words leading-relaxed">
                 {error}
               </div>
             )}
@@ -151,7 +166,39 @@ export function LoginScreen({
               {!loading && <ArrowRight className="w-4 h-4" />}
             </button>
 
-            <p className="mt-5 text-center text-[11px] text-slate-300/80 leading-relaxed">
+            <div className="mt-4 rounded-xl border border-slate-700/70 bg-obsidian/55 p-3 text-[11px] text-slate-300 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-gold-300">
+                  {t('Login Nahi Ho Raha? (3 Fast Check):', 'लॉगिन नहीं हो रहा? (3 तेज़ जांच):')}
+                </span>
+                {currentHost && (
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyHost()}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-gold-500/40 bg-gold-500/10 text-[10px] font-medium text-gold-200 hover:bg-gold-500/20 cursor-pointer shrink-0"
+                  >
+                    {copiedHost ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                    <span>{copiedHost ? t('Copied!', 'कॉपी हुआ!') : t('Copy Domain', 'डोमेन कॉपी')}</span>
+                  </button>
+                )}
+              </div>
+              <div className="leading-relaxed text-slate-300/90">
+                1. {t('Popup Allow karein ya app ko naye browser tab mein kholein.', 'पॉपअप Allow करें या ऐप को नए ब्राउज़र टैब में खोलें।')}
+              </div>
+              <div className="leading-relaxed text-slate-300/90">
+                2. {t('Firebase Console → Authentication → Settings → Authorized domains mein yeh domain jodein:', 'Firebase Console → Authentication → Settings → Authorized domains में यह डोमेन जोड़ें:')}
+                {currentHost && (
+                  <span className="block font-mono text-[10px] text-gold-200 break-all mt-0.5">
+                    {currentHost}
+                  </span>
+                )}
+              </div>
+              <div className="leading-relaxed text-slate-300/90">
+                3. {t('Sirf authorized Gmail: anmolawasthi054@gmail.com se sign in karein.', 'केवल अधिकृत Gmail: anmolawasthi054@gmail.com से साइन इन करें।')}
+              </div>
+            </div>
+
+            <p className="mt-3 text-center text-[11px] text-slate-300/80 leading-relaxed">
               {t(
                 'Har external message aur payment verification par Human Approval Gate active rehta hai.',
                 'हर बाहरी संदेश और भुगतान सत्यापन पर एडमिन मंजूरी गेट सक्रिय रहता है।'

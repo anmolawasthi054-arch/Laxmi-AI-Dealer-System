@@ -170,8 +170,8 @@ export function ShopsView({ data, onChanged }: ShopsViewProps) {
       <PageHeader
         title={t('Customer Shops CRM (Grahak Dukanein)', 'कस्टमर शॉप्स CRM (ग्राहक दुकानें)')}
         description={t(
-          'SmartDukan Pro v2.0 white-label shops — Device ID (LMS-XXXX-XXXX), 6 themes, lockStatus aur Google Sheet sync ke saath.',
-          'स्मार्टदुकान प्रो v2.0 व्हाइट-लेबल दुकानें — Device ID (LMS-XXXX-XXXX), 6 थीम्स, लॉक स्थिति और Google Sheet सिंक के साथ।'
+          'Laxmi Mobile Shop APK white-label shops — Device ID (LMS-XXXX-XXXX), 6 themes, lockStatus aur Google Sheet sync ke saath.',
+          'लक्ष्मी मोबाइल शॉप APK व्हाइट-लेबल दुकानें — Device ID (LMS-XXXX-XXXX), 6 थीम्स, लॉक स्थिति और Google Sheet सिंक के साथ।'
         )}
         actions={
           <button type="button" onClick={openCreate} className={btnPrimaryClass}>

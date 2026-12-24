@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { APP_FEATURE_SLIDES, type SlideAudience } from '../lib/showcaseData';
 import { useLanguage } from '../lib/i18n';
+import { shouldMountSlide, useSwipeSlide } from '../lib/useSwipeSlide';
 
 interface FeatureSlideShowcaseProps {
   compact?: boolean;
@@ -34,7 +35,6 @@ export function FeatureSlideShowcase({
   const [filter, setFilter] = useState<FilterMode>('all');
   const [idx, setIdx] = useState(0);
   const [playing, setPlaying] = useState(true);
-  const touchStartX = React.useRef<number | null>(null);
 
   const visibleSlides = useMemo(() => {
     if (filter === 'all') return APP_FEATURE_SLIDES;
@@ -46,35 +46,20 @@ export function FeatureSlideShowcase({
     setIdx(0);
   }, [filter]);
 
-  useEffect(() => {
-    if (!playing || visibleSlides.length <= 1) return;
-    const timer = window.setInterval(() => {
-      setIdx((prev) => (prev + 1) % visibleSlides.length);
-    }, 6500);
-    return () => window.clearInterval(timer);
-  }, [playing, visibleSlides.length]);
-
   const safeIdx = idx % visibleSlides.length;
   const active = visibleSlides[safeIdx] ?? APP_FEATURE_SLIDES[0];
   const isOwner = active.audience === 'owner';
 
+  const { swipeHandlers } = useSwipeSlide({
+    length: visibleSlides.length,
+    activeIdx: safeIdx,
+    playing,
+    intervalMs: 6500,
+    onChange: setIdx,
+  });
+
   const prev = () => setIdx((i) => (i - 1 + visibleSlides.length) % visibleSlides.length);
   const next = () => setIdx((i) => (i + 1) % visibleSlides.length);
-
-  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    touchStartX.current = e.touches[0]?.clientX ?? null;
-  };
-
-  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (touchStartX.current === null) return;
-    const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
-    const delta = endX - touchStartX.current;
-    touchStartX.current = null;
-    if (Math.abs(delta) > 45) {
-      if (delta < 0) next();
-      else prev();
-    }
-  };
 
   const ownerCount = useMemo(
     () => APP_FEATURE_SLIDES.filter((s) => s.audience === 'owner').length,
@@ -133,22 +118,25 @@ export function FeatureSlideShowcase({
 
       {/* Animated Problem → Solution → Growth/Benefit Slide Stage (3D Perspective + Swipeable on Android) */}
       <div
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-        className={`perspective-stage relative overflow-hidden touch-pan-y rounded-2xl border ${
+        {...swipeHandlers}
+        className={`perspective-stage relative overflow-hidden touch-pan-y select-none rounded-2xl border flex flex-col justify-between ${
           isOwner ? 'border-gold-500/35' : 'border-emerald-500/35'
-        } bg-[#050c1a]/88 backdrop-blur-md ${compact ? 'min-h-[300px]' : 'min-h-[390px] sm:min-h-[430px]'}`}
+        } bg-[#050c1a]/92 sm:bg-[#050c1a]/88 sm:backdrop-blur-md ${compact ? 'min-h-[280px]' : 'min-h-[320px] sm:min-h-[370px]'}`}
       >
-        {/* Crossfading AI-Generated Feature Photos with 3D Movie-Camera Ken Burns motion */}
+        {/* Crossfading AI-Generated Feature Photos with Android-safe Ken Burns motion */}
         {visibleSlides.map((slide, i) => {
+          if (!shouldMountSlide(i, safeIdx, visibleSlides.length)) return null;
           const isActive = i === safeIdx;
           return (
             <img
               key={slide.id}
               src={slide.image}
               alt={slide.imageAlt}
+              draggable={false}
+              decoding="async"
+              loading={isActive ? 'eager' : 'lazy'}
               referrerPolicy="no-referrer"
-              className={`absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-700 select-none ${
+              className={`pointer-events-none absolute inset-0 w-full h-full object-cover object-[center_22%] transition-opacity duration-700 select-none ${
                 isActive ? 'opacity-95' : 'opacity-0'
               } ${isActive && playing ? slide.kbClass : ''}`}
             />
@@ -158,17 +146,17 @@ export function FeatureSlideShowcase({
         {/* Light cinematic scrim so photos stay bright and vivid */}
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-r from-[#040914]/82 via-[#061022]/42 to-transparent"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#040914]/82 via-[#061022]/42 to-transparent"
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-t from-[#040914]/90 via-transparent to-[#040914]/35"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#040914]/90 via-transparent to-[#040914]/35"
         />
 
         {/* Slide Content Overlay */}
         <div
-          className={`relative z-10 h-full flex flex-col justify-between gap-4 ${
-            compact ? 'p-5 sm:p-6' : 'p-5 sm:p-8 lg:p-10'
+          className={`relative z-10 flex-1 flex flex-col justify-between gap-3 ${
+            compact ? 'p-4 sm:p-5' : 'p-4 sm:p-6 lg:p-8'
           }`}
         >
           {/* Top Row: Audience pill + Feature Badge + Metric */}
@@ -195,7 +183,7 @@ export function FeatureSlideShowcase({
           </div>
 
           {/* Minimal 3D Headline & 3 Tiny Visual Chips */}
-          <div key={active.id} className="animate-card-3d-enter max-w-3xl space-y-2.5 pt-8 sm:pt-12">
+          <div key={active.id} className="animate-card-3d-enter max-w-3xl space-y-2.5 pt-4 sm:pt-6">
             <h3
               className={`font-display font-semibold tracking-tight text-white leading-tight drop-shadow-[0_2px_12px_rgba(0,0,0,0.7)] ${
                 compact ? 'text-xl sm:text-3xl' : 'text-2xl sm:text-4xl'
@@ -266,25 +254,25 @@ export function FeatureSlideShowcase({
                 type="button"
                 onClick={prev}
                 aria-label={t('Pichhla slide', 'पिछला स्लाइड')}
-                className="p-1.5 rounded-full bg-black/50 hover:bg-black/80 border border-white/15 text-white transition-colors cursor-pointer"
+                className="w-9 h-9 sm:w-8 sm:h-8 inline-flex items-center justify-center rounded-full bg-black/60 hover:bg-black/85 active:scale-95 border border-white/20 text-white transition-colors cursor-pointer"
               >
-                <ChevronLeft className="w-3.5 h-3.5" />
+                <ChevronLeft className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
               </button>
               <button
                 type="button"
                 onClick={() => setPlaying((p) => !p)}
                 aria-label={playing ? t('Pause', 'रोकें') : t('Play', 'चलाएं')}
-                className="p-1.5 rounded-full bg-black/50 hover:bg-black/80 border border-white/15 text-white transition-colors cursor-pointer"
+                className="w-9 h-9 sm:w-8 sm:h-8 inline-flex items-center justify-center rounded-full bg-black/60 hover:bg-black/85 active:scale-95 border border-white/20 text-white transition-colors cursor-pointer"
               >
-                {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                {playing ? <Pause className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> : <Play className="w-4 h-4 sm:w-3.5 sm:h-3.5" />}
               </button>
               <button
                 type="button"
                 onClick={next}
                 aria-label={t('Agla slide', 'अगला स्लाइड')}
-                className="p-1.5 rounded-full bg-black/50 hover:bg-black/80 border border-white/15 text-white transition-colors cursor-pointer"
+                className="w-9 h-9 sm:w-8 sm:h-8 inline-flex items-center justify-center rounded-full bg-black/60 hover:bg-black/85 active:scale-95 border border-white/20 text-white transition-colors cursor-pointer"
               >
-                <ChevronRight className="w-3.5 h-3.5" />
+                <ChevronRight className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
               </button>
             </div>
           </div>

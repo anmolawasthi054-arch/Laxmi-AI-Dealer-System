@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Sparkles, CheckCircle2, XCircle, Copy, Trash2, Edit2, MessageCircle } from 'lucide-react';
 import type {
   CampaignContentType,
@@ -8,6 +8,7 @@ import type {
 } from '../../types';
 import { buildWhatsAppShareUrl, callAuthorizedApi, formatDateTime } from '../../lib/utils';
 import { approveCampaign, createRecord, deleteRecord, logActivity, updateRecord } from '../../lib/firestoreService';
+import { scanDuplicateAndDummyDrafts } from '../../lib/draftCleanup';
 import { useLanguage } from '../../lib/i18n';
 import {
   PageHeader,
@@ -56,6 +57,33 @@ export function MarketingView({ data, onChanged }: MarketingViewProps) {
   const [reelBusy, setReelBusy] = useState(false);
   const [reelStatus, setReelStatus] = useState<string | undefined>(undefined);
   const [reelNotice, setReelNotice] = useState<string | null>(null);
+  const [cleaningCampaigns, setCleaningCampaigns] = useState(false);
+
+  const campaignCleanupItems = useMemo(
+    () => scanDuplicateAndDummyDrafts(data).items.filter((i) => i.kind === 'campaign'),
+    [data]
+  );
+
+  const handleCleanCampaignDrafts = async () => {
+    if (campaignCleanupItems.length === 0) return;
+    setCleaningCampaigns(true);
+    try {
+      for (const item of campaignCleanupItems) {
+        await deleteRecord('campaigns', item.id);
+      }
+      await logActivity({
+        actorType: 'admin',
+        actorName: 'Admin',
+        action: t('Duplicate/Dummy campaign drafts removed', 'डुप्लीकेट/डमी कैंपेन ड्राफ्ट हटाए गए'),
+        entityType: 'campaigns',
+        summary: `Removed ${campaignCleanupItems.length} duplicate/dummy campaign draft(s).`,
+        status: 'completed',
+      });
+      await onChanged();
+    } finally {
+      setCleaningCampaigns(false);
+    }
+  };
 
   const handleReelDecision = async (decision: 'approved' | 'rejected', scriptBody: string) => {
     setReelBusy(true);
@@ -274,8 +302,8 @@ export function MarketingView({ data, onChanged }: MarketingViewProps) {
         <Field
           label={t('Topic / Brief', 'विषय / जानकारी')}
           hint={t(
-            'Sabhi AI scripts verified SmartDukan Pro v2.0 specs (₹499/₹2,499/₹299, 6 themes, LMS soft-lock) se banengi.',
-            'सभी AI स्क्रिप्ट्स सत्यापित स्मार्टदुकान प्रो v2.0 जानकारी (₹499/₹2,499/₹299, 6 थीम्स, सॉफ्ट-लॉक) से बनेंगी।'
+            'Sabhi AI scripts verified Laxmi Mobile Shop APK specs (₹499/₹2,499/₹299, 6 themes, LMS soft-lock) se banengi.',
+            'सभी AI स्क्रिप्ट्स सत्यापित लक्ष्मी मोबाइल शॉप APK जानकारी (₹499/₹2,499/₹299, 6 थीम्स, सॉफ्ट-लॉक) से बनेंगी।'
           )}
         >
           <textarea
@@ -301,6 +329,30 @@ export function MarketingView({ data, onChanged }: MarketingViewProps) {
           </button>
         </div>
       </form>
+
+      {campaignCleanupItems.length > 0 && (
+        <div className="rounded-xl border border-rose-500/35 bg-rose-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <span className="text-xs text-rose-200">
+            {t(
+              `${campaignCleanupItems.length} duplicate/dummy campaign draft mile hain.`,
+              `${campaignCleanupItems.length} डुप्लीकेट/डमी कैंपेन ड्राफ्ट मिले हैं।`
+            )}
+          </span>
+          <button
+            type="button"
+            disabled={cleaningCampaigns}
+            onClick={() => void handleCleanCampaignDrafts()}
+            className={btnDangerClass}
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>
+              {cleaningCampaigns
+                ? t('Hat raha hai...', 'हटाया जा रहा है...')
+                : t('Duplicate/Dummy Hatayein', 'डुप्लीकेट/डमी हटाएं')}
+            </span>
+          </button>
+        </div>
+      )}
 
       {data.campaigns.length === 0 ? (
         <EmptyState

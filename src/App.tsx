@@ -194,22 +194,85 @@ function DealerAppShell() {
           await refreshDataset();
         }
       } catch (err) {
-        setAuthError(err instanceof Error ? err.message : 'Failed to verify administrator access.');
+        const rawMsg = err instanceof Error ? err.message : 'Failed to verify administrator access.';
+        if (rawMsg.includes('permission-denied') || rawMsg.includes('Missing or insufficient permissions')) {
+          setAuthError(
+            t(
+              `Firestore permission error (${current.email ?? ''}).\nCheck karein ki sahi Gmail (anmolawasthi054@gmail.com) se login hai aur Firestore Rules deployed hain.`,
+              `Firestore अनुमति त्रुटि (${current.email ?? ''})।\nजांचें कि सही Gmail (anmolawasthi054@gmail.com) से लॉगिन है और Firestore नियम डिप्लॉय हैं।`
+            )
+          );
+        } else if (rawMsg.includes('offline') || rawMsg.includes('unavailable')) {
+          setAuthError(
+            t(
+              'Firestore server se connection nahi ban paya. Internet check karein aur page refresh karke dobara login karein.',
+              'Firestore सर्वर से कनेक्शन नहीं बन पाया। इंटरनेट जांचें और पेज रिफ्रेश करके दोबारा लॉगिन करें।'
+            )
+          );
+        } else {
+          setAuthError(rawMsg);
+        }
         setAdmin(null);
       } finally {
         setAuthReady(true);
       }
     });
     return unsub;
-  }, [refreshDataset]);
+  }, [refreshDataset, t]);
 
   const handleSignIn = async () => {
     setSigningIn(true);
     setAuthError(null);
+    setUnauthorizedEmail(null);
     try {
-      await signInWithPopup(auth, googleProvider);
+      const cred = await signInWithPopup(auth, googleProvider);
+      if (cred.user && !cred.user.emailVerified) {
+        await cred.user.reload().catch(() => undefined);
+      }
+      if (cred.user && !cred.user.emailVerified) {
+        setAuthError(
+          t(
+            'Aapka Google email verified nahi hai. Kripya verified Google admin account se sign in karein.',
+            'आपका Google ईमेल सत्यापित नहीं है। कृपया सत्यापित Google एडमिन खाते से साइन इन करें।'
+          )
+        );
+      }
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Google sign-in failed.');
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code ?? '')
+          : '';
+      const host = typeof window !== 'undefined' ? window.location.hostname : '';
+      let message: string;
+      if (code === 'auth/unauthorized-domain') {
+        message = t(
+          `Domain Authorized Nahi Hai (${code}).\nFirebase Console → Authentication → Settings → Authorized domains mein yeh hostname add karein:\n${host}`,
+          `यह डोमेन अधिकृत नहीं है (${code})।\nFirebase Console → Authentication → Settings → Authorized domains में यह hostname जोड़ें:\n${host}`
+        );
+      } else if (code === 'auth/popup-blocked') {
+        message = t(
+          `Browser ne Google Sign-In popup block kar diya (${code}).\nAddress bar ke popup icon se popups "Allow" karein ya app ko naye tab mein kholkar login karein.`,
+          `ब्राउज़र ने Google साइन-इन पॉपअप ब्लॉक कर दिया (${code})।\nएड्रेस बार के पॉपअप आइकन से पॉपअप "Allow" करें या ऐप को नए टैब में खोलकर लॉगिन करें।`
+        );
+      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        message = t(
+          `Google Sign-In popup poora hone se pehle band ho gaya (${code}). Dobara "Google Se Continue Karein" dabayein.`,
+          `Google साइन-इन पॉपअप पूरा होने से पहले बंद हो गया (${code})। कृपया दोबारा "Google से आगे बढ़ें" दबाएं।`
+        );
+      } else if (code === 'auth/operation-not-allowed') {
+        message = t(
+          `Firebase Console mein Google Sign-In enabled nahi hai (${code}). Authentication → Sign-in method → Google ON karein.`,
+          `Firebase Console में Google साइन-इन चालू नहीं है (${code})। Authentication → Sign-in method → Google चालू करें।`
+        );
+      } else if (code === 'auth/network-request-failed') {
+        message = t(
+          `Internet ya browser extension ne Google login request rok di (${code}). Connection check karein aur dobara koshish karein.`,
+          `इंटरनेट या ब्राउज़र एक्सटेंशन ने Google लॉगिन अनुरोध रोक दिया (${code})। कनेक्शन जांचें और पुनः प्रयास करें।`
+        );
+      } else {
+        message = err instanceof Error ? err.message : t('Google sign-in fail ho gaya.', 'Google साइन-इन विफल हो गया।');
+      }
+      setAuthError(message);
     } finally {
       setSigningIn(false);
     }
@@ -224,7 +287,7 @@ function DealerAppShell() {
       <div className="min-h-screen bg-obsidian/55 backdrop-blur-sm flex flex-col items-center justify-center gap-4 p-6">
         <LaxmiEmblem size={48} />
         <div className="text-sm text-slate-200 font-medium">
-          {t('Sarathi AI khul raha hai...', 'सारथी AI खुल रहा है...')}
+          {t('Laxmi AI Dealer khul raha hai...', 'लक्ष्मी AI डीलर खुल रहा है...')}
         </div>
       </div>
     );
@@ -273,7 +336,7 @@ function DealerAppShell() {
     <div className="min-h-screen bg-transparent text-slate-100 flex">
       {/* Fixed Collapsible Desktop Sidebar — translucent so 3D movie backdrop shines softly through */}
       <aside
-        className={`hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 z-40 bg-navy-950/74 backdrop-blur-md border-r border-slate-800/80 transition-[width] duration-200 print:hidden ${
+        className={`hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 lg:h-screen lg:overflow-hidden z-40 bg-navy-950/90 backdrop-blur-md border-r border-slate-800/90 transition-[width] duration-200 print:hidden ${
           sidebarCollapsed ? 'lg:w-[72px]' : 'lg:w-64'
         }`}
       >
@@ -292,9 +355,11 @@ function DealerAppShell() {
             {!sidebarCollapsed && (
               <div className="min-w-0">
                 <div className="font-display text-sm font-semibold tracking-tight text-slate-50 truncate">
-                  Sarathi AI
+                  {t('Laxmi AI Dealer', 'लक्ष्मी AI डीलर')}
                 </div>
-                <div className="text-[11px] text-gold-400 truncate">Universal Growth OS</div>
+                <div className="text-[11px] text-gold-400 truncate">
+                  {t('Laxmi Mobile Shop APK', 'लक्ष्मी मोबाइल शॉप APK')}
+                </div>
               </div>
             )}
           </button>
@@ -326,11 +391,11 @@ function DealerAppShell() {
         )}
 
         {/* Grouped Navigation */}
-        <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
+        <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain scroll-pt-4 px-3 pt-4 pb-5 space-y-4">
           {NAV_GROUPS.map((group) => (
             <div key={group.id} className="space-y-1">
               {!sidebarCollapsed && (
-                <div className="px-2.5 pb-1 text-[11px] font-medium text-slate-500 whitespace-nowrap truncate">
+                <div className="px-2.5 pb-1 text-[11px] font-medium text-slate-400 whitespace-nowrap truncate">
                   {navGroupLabel(group.id)}
                 </div>
               )}
@@ -408,15 +473,17 @@ function DealerAppShell() {
             onClick={() => setMobileMenuOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative w-72 max-w-[84vw] bg-navy-950 border-r border-slate-800 text-slate-100 flex flex-col h-full z-10">
+          <aside className="relative w-72 max-w-[84vw] bg-navy-950 border-r border-slate-800 text-slate-100 flex flex-col h-full overflow-hidden z-10">
             <div className="px-4 h-16 border-b border-slate-800 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
                 <LaxmiEmblem size={32} />
                 <div className="min-w-0">
                   <div className="font-display text-sm font-semibold text-slate-50 truncate">
-                    Sarathi AI
+                    {t('Laxmi AI Dealer', 'लक्ष्मी AI डीलर')}
                   </div>
-                  <div className="text-[11px] text-gold-400 truncate">Universal Growth OS</div>
+                  <div className="text-[11px] text-gold-400 truncate">
+                    {t('Laxmi Mobile Shop APK', 'लक्ष्मी मोबाइल शॉप APK')}
+                  </div>
                 </div>
               </div>
               <button
@@ -428,10 +495,10 @@ function DealerAppShell() {
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
+            <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain scroll-pt-4 px-3 pt-4 pb-5 space-y-4">
               {NAV_GROUPS.map((group) => (
                 <div key={group.id} className="space-y-1">
-                  <div className="px-2.5 pb-1 text-[11px] font-medium text-slate-500">
+                  <div className="px-2.5 pb-1 text-[11px] font-medium text-slate-400">
                     {navGroupLabel(group.id)}
                   </div>
                   {group.items.map((item) => {
@@ -484,35 +551,37 @@ function DealerAppShell() {
           sidebarCollapsed ? 'lg:pl-[72px]' : 'lg:pl-64'
         }`}
       >
-        <TricolorRibbon className="print:hidden" />
-        <header className="sticky top-0 z-30 h-14 bg-obsidian/64 backdrop-blur-md border-b border-slate-800/80 px-4 sm:px-6 flex items-center justify-between gap-4 print:hidden">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label={t('Menu kholein', 'मेनू खोलें')}
-              className="lg:hidden p-2 -ml-2 rounded-lg text-slate-200 hover:bg-navy-800 cursor-pointer"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <span className="text-sm font-medium text-slate-200 truncate whitespace-nowrap">
-              <span className="text-gold-400">Sarathi AI</span>
-              <span className="text-slate-600 mx-2">/</span>
-              <span>{activeNavLabel}</span>
-            </span>
-          </div>
-          <div className="flex items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setPreviewPublic(true)}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-700/80 text-slate-200 hover:text-gold-300 hover:border-gold-500/40 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <Globe className="w-3.5 h-3.5" />
-              <span>{t('Public Page', 'पब्लिक पेज')}</span>
-            </button>
-            <LanguageSwitcher />
-          </div>
-        </header>
+        <div className="sticky top-0 z-30 bg-[#050c1a]/95 backdrop-blur-md border-b border-slate-800/90 print:hidden">
+          <TricolorRibbon />
+          <header className="h-14 px-4 sm:px-6 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                aria-label={t('Menu kholein', 'मेनू खोलें')}
+                className="lg:hidden p-2 -ml-2 rounded-lg text-slate-200 hover:bg-navy-800 cursor-pointer"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+              <span className="text-sm font-medium text-slate-200 truncate whitespace-nowrap">
+                <span className="text-gold-400 font-semibold">{t('Laxmi AI Dealer', 'लक्ष्मी AI डीलर')}</span>
+                <span className="text-slate-600 mx-2">/</span>
+                <span>{activeNavLabel}</span>
+              </span>
+            </div>
+            <div className="flex items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setPreviewPublic(true)}
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-700/80 text-slate-200 hover:text-gold-300 hover:border-gold-500/40 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Globe className="w-3.5 h-3.5" />
+                <span>{t('Public Page', 'पब्लिक पेज')}</span>
+              </button>
+              <LanguageSwitcher />
+            </div>
+          </header>
+        </div>
 
         {/* Global Top 3D Mission Slide Bar — runs on EVERY Admin page (same on Android & Desktop) */}
         <GlobalMissionSlideBar compact />

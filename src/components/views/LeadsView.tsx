@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   Archive,
   RefreshCw,
+  MessageCircle,
 } from 'lucide-react';
 import type {
   BookingRequestType,
@@ -33,6 +34,9 @@ import {
   todayISO,
 } from '../../lib/utils';
 import { createRecord, deleteRecord, logActivity, updateRecord } from '../../lib/firestoreService';
+import { assertNoForbiddenDeviceId, buildExactWhatsAppPitch } from '../../config/productFeatures';
+import { normalizeIndianPhone } from '../../lib/acquisitionPipeline';
+import { LucknowBatchQueuePanel } from '../LucknowBatchQueuePanel';
 import { useLanguage } from '../../lib/i18n';
 import {
   PageHeader,
@@ -84,6 +88,7 @@ export function LeadsView({ data, onChanged }: LeadsViewProps) {
   const [importing, setImporting] = useState(false);
 
   const [scoringId, setScoringId] = useState<string | null>(null);
+  const [draftingPitchId, setDraftingPitchId] = useState<string | null>(null);
   const [scoreMessage, setScoreMessage] = useState<string | null>(null);
 
   const [bookings, setBookings] = useState<PublicBookingRecord[]>([]);
@@ -472,6 +477,95 @@ export function LeadsView({ data, onChanged }: LeadsViewProps) {
     await onChanged();
   };
 
+  const handleQueueExactPitch = async (lead: LeadRecord) => {
+    setScoreMessage(null);
+    if (lead.consentStatus === 'opted_out' || lead.followUpStatus === 'do_not_contact') {
+      setScoreMessage(
+        t(
+          `${lead.shopName}: Opted-out / Do Not Contact hai — draft nahi banaya gaya.`,
+          `${lead.shopName}: संपर्क न करें स्थिति में है — ड्राफ्ट नहीं बनाया गया।`
+        )
+      );
+      return;
+    }
+
+    const phone = normalizeIndianPhone(lead.contactNumber);
+    if (!phone.isValid10Digit) {
+      setScoreMessage(
+        t(
+          `${lead.shopName}: Valid phone number nahi hai (${lead.contactNumber || 'empty'}). Pehle number theek karein.`,
+          `${lead.shopName}: सही फ़ोन नंबर नहीं है (${lead.contactNumber || 'खाली'})। पहले नंबर सुधारें।`
+        )
+      );
+      return;
+    }
+
+    // Duplicate draft check (do NOT create duplicate pending draft for same lead/shop)
+    const alreadyQueued = data.conversations.some(
+      (c) =>
+        c.direction === 'outbound_draft' &&
+        c.approvalStatus === 'pending_approval' &&
+        ((c.leadId && c.leadId === lead.id) ||
+          c.shopName.trim().toLowerCase() === lead.shopName.trim().toLowerCase())
+    );
+    if (alreadyQueued) {
+      setScoreMessage(
+        t(
+          `${lead.shopName} (${phone.display}): Approval Queue mein pehle se pending draft maujood hai (duplicate roka gaya).`,
+          `${lead.shopName} (${phone.display}): अनुमोदन कतार में पहले से लंबित ड्राफ्ट मौजूद है (डुप्लीकेट रोका गया)।`
+        )
+      );
+      return;
+    }
+
+    setDraftingPitchId(lead.id);
+    try {
+      const activeApk = data.demoApks.find((a) => a.isActive) ?? data.demoApks[0];
+      const activeApkUrl =
+        activeApk?.downloadUrl && /^https:\/\//i.test(activeApk.downloadUrl.trim())
+          ? activeApk.downloadUrl.trim()
+          : undefined;
+      const messageText = buildExactWhatsAppPitch({
+        ownerName: lead.ownerName,
+        shopName: lead.shopName,
+        area: lead.area,
+        city: lead.city,
+        demoApkUrl: activeApkUrl,
+      });
+      assertNoForbiddenDeviceId(messageText);
+
+      const id = await createRecord('conversations', {
+        leadId: lead.id,
+        shopName: lead.shopName.slice(0, 160),
+        channel: 'whatsapp',
+        direction: 'outbound_draft',
+        messageText: messageText.slice(0, 4000),
+        objectionTag: 'Message 1 · 3923→3925→3926',
+        approvalStatus: 'pending_approval',
+      });
+
+      await logActivity({
+        actorType: 'admin',
+        actorName: 'Admin',
+        action: t('Exact WhatsApp Pitch Draft Saved', 'सटीक व्हाट्सएप पिच ड्राफ्ट सेव हुआ'),
+        entityType: 'conversations',
+        entityId: id,
+        summary: `${lead.shopName} (${phone.display}) — status unchanged, awaiting approval.`,
+        status: 'awaiting_approval',
+      });
+
+      setScoreMessage(
+        t(
+          `${lead.shopName} (${phone.display}): Aapka exact word-for-word WhatsApp pitch Approval Queue mein draft save ho gaya (lead status nahi badla gaya).`,
+          `${lead.shopName} (${phone.display}): आपका सटीक शब्द-ब-शब्द व्हाट्सएप पिच अनुमोदन कतार में ड्राफ्ट सेव हो गया (लीड स्थिति नहीं बदली गई)।`
+        )
+      );
+      await onChanged();
+    } finally {
+      setDraftingPitchId(null);
+    }
+  };
+
   const handleDelete = async (lead: LeadRecord) => {
     await deleteRecord('leads', lead.id);
     await logActivity({
@@ -667,6 +761,9 @@ export function LeadsView({ data, onChanged }: LeadsViewProps) {
           </>
         }
       />
+
+      {/* Verified 56 Lucknow Mobile-Shop Queue (Direct-Template Batch 1/2/3 Loader) */}
+      <LucknowBatchQueuePanel data={data} onChanged={onChanged} compact />
 
       {/* Website Bookings Queue */}
       {(pendingBookings.length > 0 || bookingNotice) && (
@@ -865,6 +962,18 @@ export function LeadsView({ data, onChanged }: LeadsViewProps) {
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleQueueExactPitch(lead)}
+                          disabled={draftingPitchId === lead.id}
+                          title={t(
+                            'Exact WhatsApp Pitch Draft save karein (status nahi badlega)',
+                            'सटीक व्हाट्सएप पिच ड्राफ्ट सेव करें (स्थिति नहीं बदलेगी)'
+                          )}
+                          className="p-1.5 rounded-lg text-emerald-400 hover:bg-emerald-950/60 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          <MessageCircle className="w-4 h-4" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => handleAiScore(lead)}
